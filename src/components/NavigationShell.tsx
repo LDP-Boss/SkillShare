@@ -171,7 +171,7 @@ export const NavigationShell: React.FC<{ children: React.ReactNode }> = ({
           </div>
         </header>
 
-        <main className="flex-1 px-4 pt-2 pb-dock-safe lg:pb-8">
+        <main className="flex-1 px-4 pt-2 pb-24 lg:pb-6">
           <div className="max-w-5xl mx-auto">{children}</div>
         </main>
       </div>
@@ -181,7 +181,7 @@ export const NavigationShell: React.FC<{ children: React.ReactNode }> = ({
         aria-label="Bottom Navigation"
         className="lg:hidden fixed bottom-0 inset-x-0 z-30 px-3 pb-safe pointer-events-none"
       >
-        <div className="liquid-glass liquid-glass-sheen pointer-events-auto max-w-md mx-auto rounded-[24px] p-1.5 grid grid-cols-4 gap-1">
+        <div className="liquid-glass liquid-glass-sheen pointer-events-auto max-w-md mx-auto rounded-2xl backdrop-blur-xl bg-black/30 border border-white/20 shadow-[0_20px_50px_rgba(0,0,0,0.65)] p-1.5 grid grid-cols-4 gap-1">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;

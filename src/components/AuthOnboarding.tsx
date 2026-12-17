@@ -1,6 +1,14 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
-import { ArrowRight, Clock, Mail, Wallet } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowRight,
+  CheckCircle2,
+  Clock,
+  Lock,
+  Mail,
+  Wallet,
+} from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { SKILL_CATEGORIES } from '../lib/recommendations';
 import { isSupabaseConfigured } from '../lib/supabase';
@@ -13,6 +21,8 @@ const EXPERIENCE_LEVELS: ExperienceLevel[] = [
   'Expert',
 ];
 
+type AuthMode = 'signin' | 'signup';
+
 export const AuthOnboarding: React.FC = () => {
   const {
     isAuthenticated,
@@ -20,12 +30,19 @@ export const AuthOnboarding: React.FC = () => {
     currentUser,
     signInWithGoogle,
     signInWithMagicLink,
+    signInWithPassword,
+    signUpWithPassword,
     enterDemoMode,
     completeOnboarding,
   } = useApp();
 
+  const [authMode, setAuthMode] = useState<AuthMode>('signin');
   const [email, setEmail] = useState('');
-  const [magicLinkSent, setMagicLinkSent] = useState(false);
+  const [password, setPassword] = useState('');
+  const [showMagicLink, setShowMagicLink] = useState(false);
+  const [magicEmail, setMagicEmail] = useState('');
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authSuccess, setAuthSuccess] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const [name, setName] = useState(currentUser?.name || '');
@@ -35,13 +52,66 @@ export const AuthOnboarding: React.FC = () => {
   const [experienceLevel, setExperienceLevel] =
     useState<ExperienceLevel>('Intermediate');
 
+  const handleModeSwitch = (mode: AuthMode) => {
+    setAuthMode(mode);
+    setAuthError(null);
+    setAuthSuccess(null);
+  };
+
+  const handlePasswordAuth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthSuccess(null);
+
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !password) {
+      setAuthError('Please enter both your email address and password.');
+      return;
+    }
+
+    if (authMode === 'signup' && password.length < 6) {
+      setAuthError('Password must be at least 6 characters.');
+      return;
+    }
+
+    setBusy(true);
+    if (authMode === 'signin') {
+      const res = await signInWithPassword(trimmedEmail, password);
+      if (!res.ok) {
+        setAuthError(res.error || 'Could not sign in. Check your email and password.');
+      } else {
+        setAuthSuccess('Signed in successfully. Loading your workspace...');
+      }
+    } else {
+      const res = await signUpWithPassword(trimmedEmail, password);
+      if (!res.ok) {
+        setAuthError(res.error || 'Could not create account.');
+      } else if (res.needsEmailConfirmation) {
+        setAuthSuccess(
+          `Account created for ${trimmedEmail}. Check your inbox to confirm your email before signing in.`
+        );
+      } else {
+        setAuthSuccess('Account created! Setting up your starter wallet...');
+      }
+    }
+    setBusy(false);
+  };
+
   const handleMagicLink = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim()) return;
+    setAuthError(null);
+    setAuthSuccess(null);
+    const target = (magicEmail || email).trim();
+    if (!target) {
+      setAuthError('Enter your email address to receive a Magic Link.');
+      return;
+    }
     setBusy(true);
-    const ok = await signInWithMagicLink(email.trim());
+    const ok = await signInWithMagicLink(target);
     setBusy(false);
-    if (ok) setMagicLinkSent(true);
+    if (ok) {
+      setAuthSuccess(`Magic link sent to ${target}. Open the link on this device to sign in.`);
+    }
   };
 
   const handleOnboardingSubmit = async (e: React.FormEvent) => {
@@ -100,69 +170,187 @@ export const AuthOnboarding: React.FC = () => {
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ type: 'spring', stiffness: 260, damping: 26 }}
-            className="md:col-span-6 liquid-glass liquid-glass-sheen rounded-[24px] p-6 space-y-5"
+            className="md:col-span-6 liquid-glass liquid-glass-sheen rounded-[24px] p-6 space-y-4"
           >
-            <div className="space-y-1">
+            {/* Sign In / Sign Up Toggle Tabs */}
+            <div className="liquid-glass-inner rounded-full p-1 grid grid-cols-2 gap-1">
+              {(
+                [
+                  { id: 'signin', label: 'Sign In' },
+                  { id: 'signup', label: 'Sign Up' },
+                ] as const
+              ).map((tab) => {
+                const active = authMode === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => handleModeSwitch(tab.id)}
+                    className={`relative min-h-[44px] rounded-full text-xs font-semibold transition cursor-pointer ${
+                      active ? 'text-white' : 'text-slate-300/80 hover:text-white'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="authModePill"
+                        transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+                        className="liquid-glass-pill-active absolute inset-0"
+                      />
+                    )}
+                    <span className="relative z-10">{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="space-y-0.5">
               <h2 className="text-lg font-semibold text-white tracking-editorial">
-                Enter Skill Share
+                {authMode === 'signin'
+                  ? 'Welcome back to Skill Share'
+                  : 'Create your free account'}
               </h2>
               <p className="text-xs text-slate-300/80">
-                Sign in with Google or a passwordless Magic Link.
+                {authMode === 'signin'
+                  ? 'Sign in with your email & password, or use a secondary option below.'
+                  : 'Start with 5.00 free learning credits (2.5 hours).'}
               </p>
             </div>
 
-            {isSupabaseConfigured ? (
-              <div className="space-y-3">
-                <motion.button
-                  whileTap={{ scale: 0.97 }}
-                  type="button"
-                  onClick={signInWithGoogle}
-                  className="w-full min-h-[44px] rounded-2xl bg-white text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 hover:bg-slate-100 transition cursor-pointer shadow-lg shadow-white/10"
-                >
-                  Continue with Google
-                </motion.button>
+            {/* Inline Error & Success Feedback */}
+            {authError && (
+              <div
+                role="alert"
+                className="liquid-glass-inner rounded-[16px] border-rose-400/40 bg-rose-500/15 p-3 text-xs text-rose-100 flex items-start gap-2"
+              >
+                <AlertCircle className="h-4 w-4 text-rose-300 shrink-0 mt-0.5" />
+                <span>{authError}</span>
+              </div>
+            )}
 
-                <div className="relative flex py-1 items-center">
-                  <div className="flex-grow border-t border-white/12" />
-                  <span className="shrink mx-3 text-[11px] uppercase tracking-wider text-slate-400">
-                    or Magic Link
-                  </span>
-                  <div className="flex-grow border-t border-white/12" />
+            {authSuccess && (
+              <div
+                role="status"
+                className="liquid-glass-inner rounded-[16px] border-emerald-400/35 bg-emerald-500/15 p-3 text-xs text-emerald-100 flex items-start gap-2"
+              >
+                <CheckCircle2 className="h-4 w-4 text-emerald-300 shrink-0 mt-0.5" />
+                <span>{authSuccess}</span>
+              </div>
+            )}
+
+            {/* Primary Email & Password Form */}
+            <form onSubmit={handlePasswordAuth} className="space-y-2.5">
+              <div>
+                <label className="block text-xs font-medium text-slate-200 mb-1">
+                  Email
+                </label>
+                <input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  className="liquid-glass-inner w-full min-h-[44px] px-4 rounded-[16px] text-sm text-white placeholder:text-slate-400/70"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-200 mb-1">
+                  Password
+                </label>
+                <div className="relative">
+                  <Lock className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    autoComplete={
+                      authMode === 'signin' ? 'current-password' : 'new-password'
+                    }
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={
+                      authMode === 'signin'
+                        ? 'Enter your password'
+                        : 'Minimum 6 characters'
+                    }
+                    className="liquid-glass-inner w-full min-h-[44px] pl-10 pr-4 rounded-[16px] text-sm text-white placeholder:text-slate-400/70"
+                  />
+                </div>
+              </div>
+
+              <motion.button
+                whileTap={{ scale: 0.97 }}
+                disabled={busy}
+                type="submit"
+                className="w-full min-h-[44px] rounded-2xl bg-white hover:bg-slate-100 disabled:opacity-60 text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 transition cursor-pointer shadow-lg shadow-white/10"
+              >
+                {busy
+                  ? 'Please wait...'
+                  : authMode === 'signin'
+                    ? 'Sign In'
+                    : 'Create Account'}
+              </motion.button>
+            </form>
+
+            {/* Secondary Auth Options: Google OAuth & Magic Link */}
+            <div className="relative flex py-0.5 items-center">
+              <div className="flex-grow border-t border-white/12" />
+              <span className="shrink mx-3 text-[11px] uppercase tracking-wider text-slate-400">
+                or continue with
+              </span>
+              <div className="flex-grow border-t border-white/12" />
+            </div>
+
+            {isSupabaseConfigured ? (
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <motion.button
+                    whileTap={{ scale: 0.97 }}
+                    type="button"
+                    onClick={signInWithGoogle}
+                    className="liquid-glass-pill min-h-[44px] px-4 text-white font-medium text-xs flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    Google OAuth
+                  </motion.button>
+
+                  <motion.button
+                    whileTap={{ scale: 0.97 }}
+                    type="button"
+                    onClick={() => setShowMagicLink((prev) => !prev)}
+                    className="liquid-glass-pill min-h-[44px] px-4 text-white font-medium text-xs flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Mail className="h-3.5 w-3.5" />
+                    Magic Link
+                  </motion.button>
                 </div>
 
-                {magicLinkSent ? (
-                  <div className="liquid-glass-inner rounded-[16px] border-emerald-400/30 p-3.5 text-xs text-emerald-200">
-                    Magic link sent to <strong>{email}</strong>. Open the link
-                    on this device to sign in.
-                  </div>
-                ) : (
-                  <form onSubmit={handleMagicLink} className="space-y-2.5">
+                {showMagicLink && (
+                  <form onSubmit={handleMagicLink} className="flex gap-2 pt-1">
                     <input
                       type="email"
                       required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="you@example.com"
-                      className="liquid-glass-inner w-full min-h-[44px] px-4 rounded-[16px] text-sm text-white placeholder:text-slate-400/70"
+                      value={magicEmail || email}
+                      onChange={(e) => setMagicEmail(e.target.value)}
+                      placeholder="Email for passwordless link..."
+                      className="liquid-glass-inner flex-1 min-h-[44px] px-3.5 rounded-[16px] text-xs text-white placeholder:text-slate-400/70"
                     />
                     <motion.button
                       whileTap={{ scale: 0.97 }}
                       disabled={busy}
                       type="submit"
-                      className="liquid-glass-pill w-full min-h-[44px] disabled:opacity-60 text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
+                      className="liquid-glass-pill min-h-[44px] px-4 text-xs font-semibold text-white shrink-0 cursor-pointer"
                     >
-                      <Mail className="h-4 w-4" />
-                      Send Magic Link
+                      Send
                     </motion.button>
                   </form>
                 )}
               </div>
             ) : (
-              <div className="liquid-glass-inner rounded-[16px] border-amber-300/25 p-3.5 text-xs text-amber-100/90 leading-relaxed">
-                Supabase environment variables are not configured yet. Explore
-                the full app in Interactive Preview Mode or add{' '}
-                <code className="font-mono">.env</code> credentials for live
-                OAuth and Realtime sync.
+              <div className="liquid-glass-inner rounded-[16px] border-amber-300/25 p-3 text-xs text-amber-100/90 leading-relaxed">
+                Local preview detected (no <code className="font-mono">.env</code>{' '}
+                Supabase keys). Use Interactive Preview below or configure{' '}
+                <code className="font-mono">.env</code> for live auth.
               </div>
             )}
 
@@ -170,10 +358,10 @@ export const AuthOnboarding: React.FC = () => {
               whileTap={{ scale: 0.97 }}
               type="button"
               onClick={enterDemoMode}
-              className="w-full min-h-[44px] rounded-2xl bg-white hover:bg-slate-100 text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 transition cursor-pointer shadow-lg shadow-white/10"
+              className="liquid-glass-pill w-full min-h-[44px] text-slate-100 font-semibold text-xs flex items-center justify-center gap-2 cursor-pointer"
             >
               Open Interactive Preview (5.00 cr)
-              <ArrowRight className="h-4 w-4" />
+              <ArrowRight className="h-3.5 w-3.5" />
             </motion.button>
           </motion.div>
         </div>

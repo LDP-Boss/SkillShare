@@ -62,6 +62,14 @@ interface AppContextValue {
   // Auth & Onboarding
   signInWithGoogle: () => Promise<void>;
   signInWithMagicLink: (email: string) => Promise<boolean>;
+  signInWithPassword: (
+    email: string,
+    password: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+  signUpWithPassword: (
+    email: string,
+    password: string
+  ) => Promise<{ ok: boolean; error?: string; needsEmailConfirmation?: boolean }>;
   enterDemoMode: () => void;
   signOut: () => Promise<void>;
   completeOnboarding: (payload: {
@@ -394,6 +402,60 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     }
     return true;
   }, []);
+
+  const signInWithPassword = useCallback(
+    async (email: string, password: string) => {
+      if (!supabase) {
+        return {
+          ok: false,
+          error:
+            'Supabase credentials are not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY or use Interactive Preview.',
+        };
+      }
+      const { error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+      if (error) {
+        notifyError('ERR_AUTH', error, { severity: 'toast' });
+        return { ok: false, error: error.message };
+      }
+      return { ok: true };
+    },
+    []
+  );
+
+  const signUpWithPassword = useCallback(
+    async (email: string, password: string) => {
+      if (!supabase) {
+        return {
+          ok: false,
+          error:
+            'Supabase credentials are not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY or use Interactive Preview.',
+        };
+      }
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: { emailRedirectTo: window.location.origin },
+      });
+      if (error) {
+        notifyError('ERR_AUTH', error, { severity: 'toast' });
+        return { ok: false, error: error.message };
+      }
+      if (data.user && data.user.identities && data.user.identities.length === 0) {
+        return {
+          ok: false,
+          error: 'An account with this email already exists. Try signing in instead.',
+        };
+      }
+      return {
+        ok: true,
+        needsEmailConfirmation: !data.session,
+      };
+    },
+    []
+  );
 
   const signOut = useCallback(async () => {
     if (supabase && !isDemoMode) {
@@ -1294,6 +1356,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         pushEnabled,
         signInWithGoogle,
         signInWithMagicLink,
+        signInWithPassword,
+        signUpWithPassword,
         enterDemoMode,
         signOut,
         completeOnboarding,
