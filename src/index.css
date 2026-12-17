@@ -1,0 +1,299 @@
+@import "tailwindcss";
+
+:root {
+  --canvas-bg: #07080c;
+  --font-sans: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+  --font-display: 'Instrument Serif', Georgia, serif;
+
+  /* Primary Liquid Glass Surface */
+  --glass-bg: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.08) 0%,
+    rgba(255, 255, 255, 0.02) 100%
+  );
+  --glass-border: rgba(255, 255, 255, 0.16);
+  --glass-rim: inset 0 1px 1px 0 rgba(255, 255, 255, 0.38),
+    inset 0 -1px 1px 0 rgba(255, 255, 255, 0.08);
+  --glass-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.62);
+
+  /* Nested Inner Glass Surface */
+  --glass-inner-bg: rgba(255, 255, 255, 0.04);
+  --glass-inner-border: rgba(255, 255, 255, 0.10);
+  --glass-inner-rim: inset 0 1px 0.5px rgba(255, 255, 255, 0.22);
+
+  /* Pill / Interactive Glass Control */
+  --glass-pill-bg: rgba(255, 255, 255, 0.07);
+  --glass-pill-border: rgba(255, 255, 255, 0.20);
+  --glass-pill-rim: inset 0 1px 0.5px rgba(255, 255, 255, 0.32),
+    inset 0 -1px 0.5px rgba(255, 255, 255, 0.06);
+
+  /* Crimson-Tinted Danger Glass */
+  --glass-danger-bg: linear-gradient(
+    135deg,
+    rgba(244, 63, 94, 0.20) 0%,
+    rgba(30, 10, 18, 0.72) 100%
+  );
+  --glass-danger-border: rgba(251, 113, 133, 0.34);
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+html,
+body,
+#root {
+  min-height: 100dvh;
+  background-color: var(--canvas-bg);
+  color: #f1f5f9;
+  font-family: var(--font-sans);
+  overscroll-behavior-y: contain;
+}
+
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.03em;
+}
+
+.tracking-editorial {
+  letter-spacing: -0.03em;
+}
+
+/* 1. Primary Liquid Glass Container (Sidebar, Dashboard Cards, Modals) */
+.liquid-glass {
+  position: relative;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-rim), var(--glass-shadow);
+}
+
+/* Specular edge sheen layer for hero cards & active surfaces */
+.liquid-glass-sheen::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.34) 0%,
+    rgba(255, 255, 255, 0.06) 42%,
+    rgba(255, 255, 255, 0.02) 72%,
+    rgba(103, 232, 249, 0.16) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* 2. Nested Inner Glass Surface (List Rows, Skill Items, Inputs, Textareas) */
+.liquid-glass-inner {
+  background: var(--glass-inner-bg);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  backdrop-filter: blur(16px) saturate(150%);
+  border: 1px solid var(--glass-inner-border);
+  box-shadow: var(--glass-inner-rim);
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.liquid-glass-inner:focus-within,
+input.liquid-glass-inner:focus,
+textarea.liquid-glass-inner:focus,
+select.liquid-glass-inner:focus {
+  background: rgba(255, 255, 255, 0.065);
+  border-color: rgba(103, 232, 249, 0.42);
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.30),
+    0 0 0 3px rgba(34, 211, 238, 0.12);
+  outline: none;
+}
+
+select.liquid-glass-inner option {
+  background-color: #0e1118;
+  color: #f1f5f9;
+}
+
+/* 3. Liquid Glass Pill & Interactive Control */
+.liquid-glass-pill {
+  position: relative;
+  border-radius: 9999px;
+  background: var(--glass-pill-bg);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid var(--glass-pill-border);
+  box-shadow:
+    var(--glass-pill-rim),
+    0 10px 28px -8px rgba(0, 0, 0, 0.55);
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.liquid-glass-pill:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.30);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.42),
+    inset 0 -1px 0.5px rgba(255, 255, 255, 0.10),
+    0 14px 32px -8px rgba(0, 0, 0, 0.65);
+}
+
+.liquid-glass-pill:active {
+  transform: translateY(0) scale(0.97);
+}
+
+.liquid-glass-pill-active {
+  border-radius: 9999px;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.20) 0%,
+    rgba(255, 255, 255, 0.08) 100%
+  );
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.48),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.10),
+    0 10px 28px -6px rgba(56, 189, 248, 0.22);
+}
+
+/* Crimson Error Glass */
+.liquid-glass-danger {
+  position: relative;
+  background: var(--glass-danger-bg);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid var(--glass-danger-border);
+  box-shadow:
+    inset 0 1px 1px rgba(254, 205, 211, 0.32),
+    inset 0 -1px 1px rgba(254, 205, 211, 0.08),
+    0 24px 48px -12px rgba(0, 0, 0, 0.68);
+}
+
+/* Safe-area spacing utilities */
+.pt-safe {
+  padding-top: max(0.75rem, env(safe-area-inset-top, 0px));
+}
+
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+}
+
+.pb-dock-safe {
+  padding-bottom: calc(5.75rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* GPU-only transform drift for ambient light orbs */
+@keyframes orb-drift-a {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(4vw, 3vh, 0) scale(1.07);
+  }
+}
+
+@keyframes orb-drift-b {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-4vw, 4vh, 0) scale(1.06);
+  }
+}
+
+@keyframes orb-drift-c {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(3vw, -4vh, 0) scale(1.08);
+  }
+}
+
+.ambient-orb-a {
+  animation: orb-drift-a 28s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ambient-orb-b {
+  animation: orb-drift-b 34s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ambient-orb-c {
+  animation: orb-drift-c 32s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* System Accessibility Fallbacks */
+@media (prefers-reduced-transparency: reduce) {
+  .liquid-glass,
+  .liquid-glass-pill,
+  .liquid-glass-pill-active {
+    background: rgba(15, 19, 28, 0.96);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-color: rgba(255, 255, 255, 0.22);
+  }
+
+  .liquid-glass-inner {
+    background: rgba(24, 29, 41, 0.96);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-color: rgba(255, 255, 255, 0.16);
+  }
+
+  .liquid-glass-danger {
+    background: rgba(38, 13, 22, 0.97);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-color: rgba(251, 113, 133, 0.45);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ambient-orb-a,
+  .ambient-orb-b,
+  .ambient-orb-c {
+    animation: none !important;
+  }
+
+  .liquid-glass-pill,
+  .liquid-glass-inner {
+    transition: none !important;
+  }
+}
+
+/* Subtle glass scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.30);
+}
