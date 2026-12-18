@@ -1,6 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { AlertCircle, CheckCircle2, Mail, Send } from 'lucide-react';
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  Mail,
+  Send,
+} from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { ResponsiveSheet } from '../ui/ResponsiveSheet';
 
@@ -19,6 +27,7 @@ const ISSUE_CATEGORIES = [
 
 const RECIPIENT_EMAIL = 'kolnati08@gmail.com';
 const FORMSUBMIT_ENDPOINT = `https://formsubmit.co/ajax/${RECIPIENT_EMAIL}`;
+const REQUEST_TIMEOUT_MS = 12000;
 
 export const ReportIssueModal: React.FC<ReportIssueModalProps> = ({
   open,
@@ -36,14 +45,15 @@ export const ReportIssueModal: React.FC<ReportIssueModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    if (currentUser?.name && !name) {
-      setName(currentUser.name);
+    if (currentUser?.name) {
+      setName((prev) => prev || currentUser.name);
     }
     setErrorMsg(null);
-  }, [open, currentUser?.name, name]);
+  }, [open, currentUser?.name]);
 
   const buildTechnicalSummary = () => {
     if (!includeContext) return 'Not included';
@@ -58,20 +68,43 @@ export const ReportIssueModal: React.FC<ReportIssueModalProps> = ({
     ].join(' | ');
   };
 
-  const buildMailtoHref = () => {
-    const mailSubject = encodeURIComponent(
-      `[Skill Share - ${category}] ${subject || 'Issue Report'}`
-    );
-    const bodyLines = [
+  const buildPlainBody = () =>
+    [
       `From: ${name || 'Anonymous'} (${email || 'No email provided'})`,
       `Category: ${category}`,
       '',
       details,
       '',
-      `---`,
+      '---',
       buildTechnicalSummary(),
     ].join('\n');
-    return `mailto:${RECIPIENT_EMAIL}?subject=${mailSubject}&body=${encodeURIComponent(bodyLines)}`;
+
+  const buildMailtoHref = () => {
+    const mailSubject = encodeURIComponent(
+      `[Skill Share - ${category}] ${subject || 'Issue Report'}`
+    );
+    const body = encodeURIComponent(buildPlainBody());
+    return `mailto:${RECIPIENT_EMAIL}?subject=${mailSubject}&body=${body}`;
+  };
+
+  const buildGmailHref = () => {
+    const mailSubject = encodeURIComponent(
+      `[Skill Share - ${category}] ${subject || 'Issue Report'}`
+    );
+    const body = encodeURIComponent(buildPlainBody());
+    return `https://mail.google.com/mail/?view=cm&fs=1&to=${RECIPIENT_EMAIL}&su=${mailSubject}&body=${body}`;
+  };
+
+  const handleCopyReport = async () => {
+    try {
+      await navigator.clipboard.writeText(
+        `To: ${RECIPIENT_EMAIL}\nSubject: [Skill Share - ${category}] ${subject}\n\n${buildPlainBody()}`
+      );
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Ignore clipboard failure
+    }
   };
 
   const handleClose = () => {
@@ -80,6 +113,7 @@ export const ReportIssueModal: React.FC<ReportIssueModalProps> = ({
       setDetails('');
       setSent(false);
     }
+    setSubmitting(false);
     setErrorMsg(null);
     onClose();
   };
@@ -93,25 +127,32 @@ export const ReportIssueModal: React.FC<ReportIssueModalProps> = ({
       return;
     }
 
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(
+      () => controller.abort(),
+      REQUEST_TIMEOUT_MS
+    );
+
     setSubmitting(true);
     try {
+      const formData = new FormData();
+      formData.append('name', name.trim());
+      formData.append('email', email.trim());
+      formData.append('_replyto', email.trim());
+      formData.append('_subject', `[Skill Share Issue] ${subject.trim()}`);
+      formData.append('category', category);
+      formData.append('message', details.trim());
+      formData.append('technical_context', buildTechnicalSummary());
+      formData.append('_template', 'table');
+      formData.append('_captcha', 'false');
+
       const response = await fetch(FORMSUBMIT_ENDPOINT, {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json',
           Accept: 'application/json',
         },
-        body: JSON.stringify({
-          name: name.trim(),
-          email: email.trim(),
-          _replyto: email.trim(),
-          _subject: `[Skill Share Issue] ${subject.trim()}`,
-          category,
-          message: details.trim(),
-          technical_context: buildTechnicalSummary(),
-          _template: 'table',
-          _captcha: 'false',
-        }),
+        body: formData,
+        signal: controller.signal,
       });
 
       const data = (await response.json().catch(() => ({}))) as {
@@ -122,20 +163,24 @@ export const ReportIssueModal: React.FC<ReportIssueModalProps> = ({
       if (!response.ok || data.success === 'false' || data.success === false) {
         throw new Error(
           data.message ||
-            'Direct mail delivery could not complete automatically.'
+            'Direct mail relay did not accept the submission automatically.'
         );
       }
 
       setSent(true);
     } catch (err) {
-      const msg =
-        err instanceof Error
+      const isAbort =
+        err instanceof DOMException && err.name === 'AbortError';
+      const msg = isAbort
+        ? 'The mail relay timed out after 12 seconds.'
+        : err instanceof Error
           ? err.message
           : 'Could not reach the mail relay service.';
       setErrorMsg(
-        `${msg} You can still send this directly using your email app below.`
+        `${msg} Send immediately via Gmail or your Email App below:`
       );
     } finally {
+      window.clearTimeout(timeoutId);
       setSubmitting(false);
     }
   };
@@ -180,19 +225,47 @@ export const ReportIssueModal: React.FC<ReportIssueModalProps> = ({
           {errorMsg && (
             <div
               role="alert"
-              className="liquid-glass-inner rounded-[16px] border-rose-400/40 bg-rose-500/15 p-3 text-xs text-rose-100 space-y-2"
+              className="liquid-glass-inner rounded-[16px] border-rose-400/40 bg-rose-500/15 p-3.5 text-xs text-rose-100 space-y-2.5"
             >
               <div className="flex items-start gap-2">
                 <AlertCircle className="h-4 w-4 text-rose-300 shrink-0 mt-0.5" />
                 <span>{errorMsg}</span>
               </div>
-              <a
-                href={buildMailtoHref()}
-                className="liquid-glass-pill min-h-[38px] px-3.5 text-xs font-semibold text-white inline-flex items-center gap-1.5"
-              >
-                <Mail className="h-3.5 w-3.5 text-cyan-300" />
-                Open in Email App
-              </a>
+              <div className="flex flex-wrap gap-2">
+                <a
+                  href={buildGmailHref()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="liquid-glass-pill min-h-[38px] px-3.5 text-xs font-semibold text-white inline-flex items-center gap-1.5"
+                >
+                  <ExternalLink className="h-3.5 w-3.5 text-cyan-300" />
+                  Open in Gmail
+                </a>
+                <a
+                  href={buildMailtoHref()}
+                  className="liquid-glass-pill min-h-[38px] px-3.5 text-xs font-semibold text-white inline-flex items-center gap-1.5"
+                >
+                  <Mail className="h-3.5 w-3.5 text-cyan-300" />
+                  Email App
+                </a>
+                <button
+                  type="button"
+                  onClick={handleCopyReport}
+                  className="liquid-glass-pill min-h-[38px] px-3.5 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  {copied ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-300" />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5 text-cyan-300" />
+                      Copy
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           )}
 
