@@ -11,6 +11,7 @@ import {
 import { useApp } from '../context/AppContext';
 import type { NavTab } from '../types/database';
 import { RollingCounter } from './ui/RollingCounter';
+import { Footer } from './Footer';
 
 const NAV_ITEMS: Array<{
   id: NavTab;
@@ -172,7 +173,10 @@ export const NavigationShell: React.FC<{ children: React.ReactNode }> = ({
         </header>
 
         <main className="flex-1 px-4 pt-2 pb-24 lg:pb-6">
-          <div className="max-w-5xl mx-auto">{children}</div>
+          <div className="max-w-5xl mx-auto">
+            {children}
+            <Footer />
+          </div>
         </main>
       </div>
 

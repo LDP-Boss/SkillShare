@@ -70,6 +70,9 @@ interface AppContextValue {
     email: string,
     password: string
   ) => Promise<{ ok: boolean; error?: string; needsEmailConfirmation?: boolean }>;
+  resetPasswordForEmail: (
+    email: string
+  ) => Promise<{ ok: boolean; error?: string }>;
   enterDemoMode: () => void;
   signOut: () => Promise<void>;
   completeOnboarding: (payload: {
@@ -383,7 +386,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     }
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: window.location.origin },
+      options: {
+        redirectTo: window.location.origin,
+      },
     });
     if (error) {
       notifyError('ERR_AUTH', error, { severity: 'blocking' });
@@ -456,6 +461,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     },
     []
   );
+
+  const resetPasswordForEmail = useCallback(async (email: string) => {
+    if (!supabase) {
+      return {
+        ok: false,
+        error:
+          'Supabase credentials are not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY or use Interactive Preview.',
+      };
+    }
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: window.location.origin,
+    });
+    if (error) {
+      notifyError('ERR_AUTH', error, { severity: 'toast' });
+      return { ok: false, error: error.message };
+    }
+    return { ok: true };
+  }, []);
 
   const signOut = useCallback(async () => {
     if (supabase && !isDemoMode) {
@@ -1358,6 +1381,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         signInWithMagicLink,
         signInWithPassword,
         signUpWithPassword,
+        resetPasswordForEmail,
         enterDemoMode,
         signOut,
         completeOnboarding,
