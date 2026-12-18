@@ -5,6 +5,7 @@ import { AmbientBackdrop } from './components/AmbientBackdrop';
 import { AuthOnboarding } from './components/AuthOnboarding';
 import { ErrorPopupHost } from './components/ErrorPopupHost';
 import { NavigationShell } from './components/NavigationShell';
+import { PasswordRecoveryView } from './components/PasswordRecoveryView';
 import { FeedbackModal } from './components/modals/FeedbackModal';
 import { LiveClassroomOverlay } from './components/modals/LiveClassroomOverlay';
 import { DiscoverView } from './views/DiscoverView';
@@ -44,6 +45,7 @@ export const App: React.FC = () => {
   const {
     loading,
     isAuthenticated,
+    isPasswordRecovery,
     needsOnboarding,
     activeTab,
     setActiveTab,
@@ -92,6 +94,8 @@ export const App: React.FC = () => {
             Loading Skill Share...
           </div>
         </div>
+      ) : isPasswordRecovery && isAuthenticated ? (
+        <PasswordRecoveryView />
       ) : !isAuthenticated || needsOnboarding ? (
         <AuthOnboarding />
       ) : (

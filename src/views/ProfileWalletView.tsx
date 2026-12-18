@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import {
+  AlertCircle,
   Bell,
   BellRing,
+  CheckCircle2,
+  Lock,
   LogOut,
   Plus,
   ShieldAlert,
@@ -31,7 +34,9 @@ export const ProfileWalletView: React.FC = () => {
     learningLogs,
     reviews,
     pushEnabled,
+    isDemoMode,
     updateProfileBio,
+    updateUserPassword,
     addTeachableSkill,
     removeTeachableSkill,
     enablePushNotifications,
@@ -46,6 +51,12 @@ export const ProfileWalletView: React.FC = () => {
   const [newCategory, setNewCategory] = useState<string>(SKILL_CATEGORIES[0]);
   const [newLevel, setNewLevel] = useState<ExperienceLevel>('Intermediate');
   const [addingSkill, setAddingSkill] = useState(false);
+
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [pwError, setPwError] = useState<string | null>(null);
+  const [pwSuccess, setPwSuccess] = useState<string | null>(null);
+  const [savingPassword, setSavingPassword] = useState(false);
 
   if (!currentUser) return null;
 
@@ -69,6 +80,33 @@ export const ProfileWalletView: React.FC = () => {
     });
     setAddingSkill(false);
     if (ok) setNewSkillName('');
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwError(null);
+    setPwSuccess(null);
+
+    if (newPassword.length < 6) {
+      setPwError('Password must be at least 6 characters.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPwError('Passwords do not match.');
+      return;
+    }
+
+    setSavingPassword(true);
+    const res = await updateUserPassword(newPassword);
+    setSavingPassword(false);
+
+    if (!res.ok) {
+      setPwError(res.error || 'Could not update password.');
+      return;
+    }
+    setNewPassword('');
+    setConfirmPassword('');
+    setPwSuccess('Password updated successfully.');
   };
 
   return (
@@ -401,6 +439,77 @@ export const ProfileWalletView: React.FC = () => {
               </div>
             )}
           </div>
+
+          {!isDemoMode && (
+            <form
+              onSubmit={handleChangePassword}
+              className="liquid-glass rounded-[24px] p-5 space-y-3.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-semibold text-white">
+                    Password & Security
+                  </h2>
+                  <p className="text-xs text-slate-300/80 mt-0.5">
+                    Update your account password anytime.
+                  </p>
+                </div>
+                <Lock className="h-4 w-4 text-cyan-300 shrink-0" />
+              </div>
+
+              {pwError && (
+                <div
+                  role="alert"
+                  className="liquid-glass-inner rounded-[16px] border-rose-400/40 bg-rose-500/15 p-3 text-xs text-rose-100 flex items-start gap-2"
+                >
+                  <AlertCircle className="h-4 w-4 text-rose-300 shrink-0 mt-0.5" />
+                  <span>{pwError}</span>
+                </div>
+              )}
+
+              {pwSuccess && (
+                <div
+                  role="status"
+                  className="liquid-glass-inner rounded-[16px] border-emerald-400/45 bg-emerald-500/15 p-3 text-xs text-emerald-100 flex items-start gap-2"
+                >
+                  <CheckCircle2 className="h-4 w-4 text-emerald-300 shrink-0 mt-0.5" />
+                  <span>{pwSuccess}</span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="New password (min 6 chars)"
+                  className="liquid-glass-inner w-full min-h-[44px] px-3.5 rounded-[16px] text-xs text-white placeholder:text-slate-400/70"
+                />
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Confirm new password"
+                  className="liquid-glass-inner w-full min-h-[44px] px-3.5 rounded-[16px] text-xs text-white placeholder:text-slate-400/70"
+                />
+              </div>
+
+              <motion.button
+                whileTap={{ scale: 0.97 }}
+                disabled={savingPassword}
+                type="submit"
+                className="liquid-glass-pill min-h-[44px] px-5 text-white text-xs font-semibold cursor-pointer"
+              >
+                {savingPassword ? 'Updating...' : 'Update Password'}
+              </motion.button>
+            </form>
+          )}
         </div>
       </div>
     </div>

@@ -22,7 +22,12 @@ import {
   buildRecommendedNextSteps,
   type NextStepRecommendation,
 } from '../lib/recommendations';
-import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import {
+  clearEarlyPasswordRecoveryFlag,
+  hasPendingPasswordRecovery,
+  isSupabaseConfigured,
+  supabase,
+} from '../lib/supabase';
 import type {
   ChatMessage,
   ExperienceLevel,
@@ -40,6 +45,7 @@ interface AppContextValue {
   loading: boolean;
   isDemoMode: boolean;
   isAuthenticated: boolean;
+  isPasswordRecovery: boolean;
   needsOnboarding: boolean;
   currentUser: UserProfile | null;
   mySkills: UserSkill[];
@@ -73,6 +79,10 @@ interface AppContextValue {
   resetPasswordForEmail: (
     email: string
   ) => Promise<{ ok: boolean; error?: string }>;
+  updateUserPassword: (
+    newPassword: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+  clearPasswordRecovery: () => void;
   enterDemoMode: () => void;
   signOut: () => Promise<void>;
   completeOnboarding: (payload: {
@@ -140,6 +150,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   const [loading, setLoading] = useState(true);
   const [isDemoMode, setIsDemoMode] = useState(!isSupabaseConfigured);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(() =>
+    hasPendingPasswordRecovery()
+  );
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [mySkills, setMySkills] = useState<UserSkill[]>([]);
   const [mentors, setMentors] = useState<MentorWithSkills[]>([]);
@@ -289,13 +302,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       if (sessionUser) {
         setIsDemoMode(false);
         setIsAuthenticated(true);
+        if (hasPendingPasswordRecovery()) {
+          setIsPasswordRecovery(true);
+        }
         loadSupabaseData(sessionUser.id);
       } else {
         setLoading(false);
       }
     });
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsPasswordRecovery(true);
+      }
       if (session?.user) {
         setIsDemoMode(false);
         setIsAuthenticated(true);
@@ -480,15 +499,44 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     return { ok: true };
   }, []);
 
+  const updateUserPassword = useCallback(async (newPassword: string) => {
+    if (!supabase) {
+      return {
+        ok: false,
+        error: 'Supabase is not configured in this preview environment.',
+      };
+    }
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) {
+      notifyError('ERR_AUTH', error, { severity: 'toast' });
+      return { ok: false, error: error.message };
+    }
+    return { ok: true };
+  }, []);
+
+  const clearPasswordRecovery = useCallback(() => {
+    clearEarlyPasswordRecoveryFlag();
+    setIsPasswordRecovery(false);
+    if (
+      typeof window !== 'undefined' &&
+      (window.location.hash.includes('access_token') ||
+        window.location.hash.includes('type=recovery') ||
+        window.location.search.includes('code='))
+    ) {
+      window.history.replaceState({}, '', '/');
+    }
+  }, []);
+
   const signOut = useCallback(async () => {
     if (supabase && !isDemoMode) {
       await supabase.auth.signOut();
     }
+    clearPasswordRecovery();
     setIsAuthenticated(false);
     setCurrentUser(null);
     setActiveClassroomSessionId(null);
     setOnboardingDismissed(false);
-  }, [isDemoMode]);
+  }, [clearPasswordRecovery, isDemoMode]);
 
   const needsOnboarding = useMemo(() => {
     if (!isAuthenticated || !currentUser) return false;
@@ -1358,6 +1406,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         loading,
         isDemoMode,
         isAuthenticated,
+        isPasswordRecovery,
         needsOnboarding,
         currentUser,
         mySkills,
@@ -1382,6 +1431,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         signInWithPassword,
         signUpWithPassword,
         resetPasswordForEmail,
+        updateUserPassword,
+        clearPasswordRecovery,
         enterDemoMode,
         signOut,
         completeOnboarding,

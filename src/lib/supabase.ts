@@ -10,6 +10,19 @@ export const isSupabaseConfigured = Boolean(
     !supabaseAnonKey.includes('your-anon-public-key')
 );
 
+let earlyRecoveryDetected =
+  typeof window !== 'undefined' &&
+  (window.location.hash.includes('type=recovery') ||
+    new URLSearchParams(window.location.search).get('type') === 'recovery');
+
+export function hasPendingPasswordRecovery(): boolean {
+  return earlyRecoveryDetected;
+}
+
+export function clearEarlyPasswordRecoveryFlag(): void {
+  earlyRecoveryDetected = false;
+}
+
 export const supabase: SupabaseClient | null = isSupabaseConfigured
   ? createClient(supabaseUrl!, supabaseAnonKey!, {
       auth: {
@@ -24,3 +37,12 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
       },
     })
   : null;
+
+// Capture PASSWORD_RECOVERY even if Supabase fires it before React mounts
+if (supabase) {
+  supabase.auth.onAuthStateChange((event) => {
+    if (event === 'PASSWORD_RECOVERY') {
+      earlyRecoveryDetected = true;
+    }
+  });
+}
