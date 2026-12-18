@@ -167,9 +167,16 @@ export const AuthOnboarding: React.FC = () => {
         <div className="w-full max-w-4xl mx-auto space-y-8">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
             <div className="md:col-span-6 space-y-5 text-left">
-              <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-cyan-300/85">
-                Time-Banked Peer Learning
-              </p>
+              <div className="flex items-center gap-3">
+                <img
+                  src="/icon-192.png"
+                  alt="Skill Share logo"
+                  className="h-12 w-12 rounded-2xl object-cover border border-white/20 shadow-lg shrink-0"
+                />
+                <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-cyan-300/85">
+                  Time-Banked Peer Learning
+                </p>
+              </div>
               <h1 className="font-display text-5xl sm:text-6xl text-white leading-[0.98] tracking-editorial">
                 Teach what you know. Learn by the minute.
               </h1>

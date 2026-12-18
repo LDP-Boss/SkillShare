@@ -54,13 +54,20 @@ export const NavigationShell: React.FC<{ children: React.ReactNode }> = ({
       <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 lg:left-0 lg:p-4 z-30">
         <div className="liquid-glass liquid-glass-sheen h-full rounded-[24px] p-4 flex flex-col justify-between">
           <div className="space-y-6">
-            <div className="px-2 pt-1">
-              <p className="font-display text-2xl text-white leading-none tracking-editorial">
-                Skill Share
-              </p>
-              <p className="text-[11px] font-mono text-slate-300/75 mt-1.5 uppercase tracking-wider">
-                {isDemoMode ? 'Preview Mode' : 'Time Exchange'}
-              </p>
+            <div className="px-2 pt-1 flex items-center gap-3">
+              <img
+                src="/icon-192.png"
+                alt="Skill Share logo"
+                className="h-9 w-9 rounded-xl object-cover border border-white/20 shadow-md shrink-0"
+              />
+              <div>
+                <p className="font-display text-2xl text-white leading-none tracking-editorial">
+                  Skill Share
+                </p>
+                <p className="text-[11px] font-mono text-slate-300/75 mt-1 uppercase tracking-wider">
+                  {isDemoMode ? 'Preview Mode' : 'Time Exchange'}
+                </p>
+              </div>
             </div>
 
             <nav className="space-y-1.5" aria-label="Primary Navigation">
@@ -126,7 +133,12 @@ export const NavigationShell: React.FC<{ children: React.ReactNode }> = ({
         <header className="sticky top-0 z-20 px-4 pt-safe pb-2 pointer-events-none">
           <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2">
             {/* Brand pill on mobile/tablet */}
-            <div className="liquid-glass-pill pointer-events-auto lg:hidden px-4 py-2 flex items-center gap-2 min-h-[44px]">
+            <div className="liquid-glass-pill pointer-events-auto lg:hidden px-3.5 py-1.5 flex items-center gap-2 min-h-[44px]">
+              <img
+                src="/favicon.png"
+                alt="Skill Share logo"
+                className="h-6 w-6 rounded-lg object-cover border border-white/20 shrink-0"
+              />
               <span className="font-display text-lg text-white leading-none">
                 Skill Share
               </span>
