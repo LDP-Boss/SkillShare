@@ -171,8 +171,10 @@ RETURNS TRIGGER
 LANGUAGE plpgsql
 AS $$
 BEGIN
-  -- Allow privileged DB functions / service_role (where auth.uid() IS NULL)
-  IF auth.uid() IS NOT NULL AND current_setting('role', true) <> 'service_role' THEN
+  -- Block direct client updates (role is 'authenticated'/'anon'), while allowing
+  -- trusted SECURITY DEFINER RPCs/triggers and service_role operations.
+  IF current_user IN ('authenticated', 'anon')
+     AND current_setting('app.allow_system_user_update', true) IS DISTINCT FROM 'true' THEN
     IF NEW.credits IS DISTINCT FROM OLD.credits
        OR NEW.avg_rating IS DISTINCT FROM OLD.avg_rating
        OR NEW.review_count IS DISTINCT FROM OLD.review_count
@@ -203,6 +205,7 @@ DECLARE
   v_target_user UUID;
 BEGIN
   v_target_user := COALESCE(NEW.reviewee_id, OLD.reviewee_id);
+  PERFORM set_config('app.allow_system_user_update', 'true', true);
 
   UPDATE public.users u
   SET
@@ -245,6 +248,7 @@ BEGIN
   WHERE blocked_learner_id = NEW.blocked_learner_id;
 
   IF v_block_count >= 3 THEN
+    PERFORM set_config('app.allow_system_user_update', 'true', true);
     UPDATE public.users
     SET is_flagged = TRUE, updated_at = NOW()
     WHERE id = NEW.blocked_learner_id;
@@ -449,6 +453,8 @@ BEGIN
       USING ERRCODE = 'P0003';
   END IF;
 
+  PERFORM set_config('app.allow_system_user_update', 'true', true);
+
   UPDATE public.users
   SET credits = ROUND((credits - v_credits_needed)::numeric, 2),
       updated_at = NOW()
@@ -611,6 +617,8 @@ BEGIN
   );
   v_refund := GREATEST(0.00, ROUND((v_session.credits_held - v_transferred)::numeric, 2));
 
+  PERFORM set_config('app.allow_system_user_update', 'true', true);
+
   UPDATE public.users
   SET credits = ROUND((credits + v_transferred)::numeric, 2),
       updated_at = NOW()
@@ -712,6 +720,10 @@ BEGIN
 
   v_refund := GREATEST(0.00, ROUND((v_session.credits_held - v_transferred)::numeric, 2));
 
+  IF v_transferred > 0 OR v_refund > 0 THEN
+    PERFORM set_config('app.allow_system_user_update', 'true', true);
+  END IF;
+
   IF v_transferred > 0 THEN
     UPDATE public.users
     SET credits = ROUND((credits + v_transferred)::numeric, 2),
@@ -789,6 +801,8 @@ BEGIN
     RAISE EXCEPTION 'ERR_SESSION_STATE: Cannot cancel a class already in progress'
       USING ERRCODE = 'P0001';
   END IF;
+
+  PERFORM set_config('app.allow_system_user_update', 'true', true);
 
   UPDATE public.users
   SET credits = ROUND((credits + v_session.credits_held)::numeric, 2),
@@ -879,6 +893,7 @@ BEGIN
   END LOOP;
 
   IF v_total_refund > 0 THEN
+    PERFORM set_config('app.allow_system_user_update', 'true', true);
     UPDATE public.users
     SET credits = ROUND((credits + v_total_refund)::numeric, 2),
         updated_at = NOW()
@@ -915,3 +930,11 @@ $$;
 -- ----------------------------------------------------------------------------
 ALTER PUBLICATION supabase_realtime ADD TABLE public.messages;
 ALTER PUBLICATION supabase_realtime ADD TABLE public.sessions;
+
+GRANT EXECUTE ON FUNCTION public.book_session(UUID, TEXT, TIMESTAMPTZ, INTEGER, TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.confirm_session(UUID, TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.start_session(UUID) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.complete_session(UUID, INTEGER) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.remove_learner_from_class(UUID, TEXT, INTEGER) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.cancel_session_by_learner(UUID) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.block_learner(UUID, UUID, TEXT, TEXT) TO authenticated;
