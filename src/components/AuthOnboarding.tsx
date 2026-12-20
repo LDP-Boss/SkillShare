@@ -14,6 +14,8 @@ import { useApp } from '../context/AppContext';
 import { SKILL_CATEGORIES } from '../lib/recommendations';
 import { isSupabaseConfigured } from '../lib/supabase';
 import type { ExperienceLevel } from '../types/database';
+import { Avatar } from './ui/Avatar';
+import { AvatarPicker } from './ui/AvatarPicker';
 import { Footer } from './Footer';
 
 const EXPERIENCE_LEVELS: ExperienceLevel[] = [
@@ -50,6 +52,9 @@ export const AuthOnboarding: React.FC = () => {
 
   const [name, setName] = useState(currentUser?.name || '');
   const [bio, setBio] = useState(currentUser?.bio || '');
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(
+    currentUser?.avatar_url || '/avatars/avatar-1.svg'
+  );
   const [skillName, setSkillName] = useState('');
   const [category, setCategory] = useState<string>(SKILL_CATEGORIES[0]);
   const [experienceLevel, setExperienceLevel] =
@@ -154,6 +159,7 @@ export const AuthOnboarding: React.FC = () => {
     await completeOnboarding({
       name,
       bio,
+      avatarUrl,
       skillName,
       category,
       experienceLevel,
@@ -544,6 +550,20 @@ export const AuthOnboarding: React.FC = () => {
             </p>
 
             <form onSubmit={handleOnboardingSubmit} className="space-y-3.5">
+              <div className="flex items-center gap-3 pb-1">
+                <Avatar
+                  name={name || currentUser?.name || 'Member'}
+                  avatarUrl={avatarUrl}
+                  size="lg"
+                />
+                <div className="text-xs text-slate-300/80">
+                  <p className="font-semibold text-white">Your Profile Look</p>
+                  <p>Pick a preset DP or stick with initials.</p>
+                </div>
+              </div>
+
+              <AvatarPicker value={avatarUrl} onChange={setAvatarUrl} />
+
               <div>
                 <label className="block text-xs font-medium text-slate-200 mb-1">
                   Display Name

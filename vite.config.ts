@@ -23,12 +23,12 @@ export default defineConfig({
       ],
       manifest: {
         id: '/',
-        name: 'Skill Share — Peer Learning Exchange',
+        name: 'Skill Share — Peer Learning & Skill Sharing',
         short_name: 'Skill Share',
         description:
-          'Zero-budget peer-to-peer skill exchange PWA with flexible credit escrow, live classroom companion, and realtime chat.',
-        theme_color: '#07080c',
-        background_color: '#07080c',
+          'Zero-budget peer-to-peer skill sharing PWA with flexible credit escrow, live classroom companion, group classes, and realtime chat.',
+        theme_color: '#0B0D10',
+        background_color: '#0B0D10',
         display: 'standalone',
         orientation: 'any',
         start_url: '/',

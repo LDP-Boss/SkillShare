@@ -5,9 +5,11 @@ import {
   CalendarClock,
   Check,
   ExternalLink,
+  Link2,
   MessageSquare,
   Play,
   UserMinus,
+  Users,
   XCircle,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
@@ -37,12 +39,17 @@ export const ScheduleClassroomView: React.FC = () => {
     cancelSessionByLearner,
     openChatWithPeer,
     getPeerProfile,
+    getSessionParticipants,
   } = useApp();
 
   const [filter, setFilter] = useState<ScheduleFilter>('upcoming');
+  const [meetingLinkDrafts, setMeetingLinkDrafts] = useState<
+    Record<string, string>
+  >({});
   const [modState, setModState] = useState<{
     session: SessionRecord;
     mode: ModerationActionMode;
+    targetLearnerId?: string;
   } | null>(null);
 
   const filteredSessions = useMemo(() => {
@@ -110,7 +117,7 @@ export const ScheduleClassroomView: React.FC = () => {
       </section>
 
       {filteredSessions.length === 0 ? (
-        <div className="liquid-glass rounded-[24px] p-8 text-left space-y-2">
+        <div className="bg-slate-900/80 border border-white/10 rounded-[24px] p-8 text-left space-y-2">
           <CalendarClock className="h-5 w-5 text-slate-300" />
           <h2 className="text-base font-semibold text-white">
             No {filter} sessions
@@ -126,6 +133,19 @@ export const ScheduleClassroomView: React.FC = () => {
             const isTeacher = session.teacher_id === currentUser?.id;
             const peerId = isTeacher ? session.learner_id : session.teacher_id;
             const peer = getPeerProfile(peerId);
+            const participants = getSessionParticipants(session.id);
+            const activeParticipants = participants.filter(
+              (p) =>
+                p.status !== 'removed_by_teacher' && p.status !== 'cancelled'
+            );
+            const filledSeats = activeParticipants.length || 1;
+            const maxSeats = session.max_learners || 5;
+            const mySeat = participants.find(
+              (p) => p.learner_id === currentUser?.id
+            );
+            const firstActiveLearnerId =
+              activeParticipants[0]?.learner_id || session.learner_id;
+
             const dateStr = new Date(session.scheduled_at).toLocaleString([], {
               month: 'short',
               day: 'numeric',
@@ -133,10 +153,17 @@ export const ScheduleClassroomView: React.FC = () => {
               minute: '2-digit',
             });
 
+            const displayedEscrow = isTeacher
+              ? session.credits_held
+              : (mySeat?.credits_held ?? session.credits_held);
+            const displayedSettled = isTeacher
+              ? session.credits_transferred
+              : (mySeat?.credits_transferred ?? session.credits_transferred);
+
             return (
               <article
                 key={session.id}
-                className="liquid-glass rounded-[24px] p-5 flex flex-col justify-between gap-4"
+                className="bg-slate-900/80 border border-white/10 rounded-[24px] p-5 flex flex-col justify-between gap-4 shadow-lg shadow-black/25"
               >
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-3">
@@ -146,9 +173,16 @@ export const ScheduleClassroomView: React.FC = () => {
                         avatarUrl={peer?.avatar_url}
                       />
                       <div className="min-w-0">
-                        <p className="text-[11px] font-mono uppercase tracking-wider text-slate-300/75">
-                          {isTeacher ? 'Teaching' : 'Learning'}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="text-[11px] font-mono uppercase tracking-wider text-slate-300/75">
+                            {isTeacher ? 'Teaching' : 'Learning'}
+                          </p>
+                          {isTeacher && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-400/12 border border-emerald-300/25 text-[10px] font-mono text-emerald-200">
+                              2× Credits for Teaching
+                            </span>
+                          )}
+                        </div>
                         <h3 className="text-base font-semibold text-white truncate">
                           {session.skill_name}
                         </h3>
@@ -167,6 +201,30 @@ export const ScheduleClassroomView: React.FC = () => {
                     </span>
                   </div>
 
+                  {maxSeats > 1 && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] bg-white/[0.04] border border-white/10 px-3 py-2 text-xs">
+                      <span className="inline-flex items-center gap-1.5 text-amber-100 font-mono tabular-nums">
+                        <Users className="h-3.5 w-3.5 text-amber-300" />
+                        {filledSeats} / {maxSeats} seats filled
+                      </span>
+                      {activeParticipants.length > 1 && (
+                        <div className="flex items-center -space-x-2">
+                          {activeParticipants.slice(0, 4).map((seat) => {
+                            const member = getPeerProfile(seat.learner_id);
+                            return (
+                              <Avatar
+                                key={seat.id}
+                                name={member?.name || 'Learner'}
+                                avatarUrl={member?.avatar_url}
+                                size="sm"
+                              />
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   <div className="liquid-glass-inner grid grid-cols-3 gap-2 rounded-[16px] p-3 text-xs tabular-nums">
                     <div>
                       <p className="text-[10px] font-mono uppercase text-slate-400">
@@ -183,7 +241,7 @@ export const ScheduleClassroomView: React.FC = () => {
                         Escrow
                       </p>
                       <p className="text-cyan-200 font-semibold mt-0.5">
-                        {session.credits_held.toFixed(2)} cr
+                        {displayedEscrow.toFixed(2)} cr
                       </p>
                     </div>
                     <div>
@@ -191,10 +249,35 @@ export const ScheduleClassroomView: React.FC = () => {
                         Settled
                       </p>
                       <p className="text-emerald-300 font-semibold mt-0.5">
-                        {session.credits_transferred.toFixed(2)} cr
+                        {displayedSettled.toFixed(2)} cr
                       </p>
                     </div>
                   </div>
+
+                  {session.status === 'pending' && isTeacher && (
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-mono text-slate-300/80 flex items-center gap-1.5">
+                        <Link2 className="h-3 w-3 text-cyan-300" />
+                        Custom Meeting Link (optional — defaults to no-login Jitsi)
+                      </label>
+                      <input
+                        type="url"
+                        value={
+                          meetingLinkDrafts[session.id] ??
+                          session.meeting_url ??
+                          ''
+                        }
+                        onChange={(e) =>
+                          setMeetingLinkDrafts((prev) => ({
+                            ...prev,
+                            [session.id]: e.target.value,
+                          }))
+                        }
+                        placeholder="https://meet.google.com/... or leave for Jitsi"
+                        className="liquid-glass-inner w-full min-h-[40px] px-3 rounded-[14px] text-xs text-white placeholder:text-slate-400/70"
+                      />
+                    </div>
+                  )}
 
                   {session.termination_reason && (
                     <p className="liquid-glass-inner text-xs text-rose-100 bg-rose-500/15 border-rose-400/25 rounded-[14px] px-3 py-2">
@@ -209,7 +292,12 @@ export const ScheduleClassroomView: React.FC = () => {
                       <motion.button
                         whileTap={{ scale: 0.97 }}
                         type="button"
-                        onClick={() => confirmSession(session.id)}
+                        onClick={() =>
+                          confirmSession(
+                            session.id,
+                            meetingLinkDrafts[session.id]?.trim() || undefined
+                          )
+                        }
                         className="flex-1 min-h-[44px] px-3 rounded-2xl bg-white hover:bg-slate-100 text-slate-950 font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-lg shadow-white/10"
                       >
                         <Check className="h-3.5 w-3.5" />
@@ -219,7 +307,11 @@ export const ScheduleClassroomView: React.FC = () => {
                         whileTap={{ scale: 0.97 }}
                         type="button"
                         onClick={() =>
-                          setModState({ session, mode: 'remove' })
+                          setModState({
+                            session,
+                            mode: 'remove',
+                            targetLearnerId: firstActiveLearnerId,
+                          })
                         }
                         className="liquid-glass-pill min-h-[44px] px-3.5 border-rose-400/35 text-rose-100 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                       >
@@ -237,7 +329,7 @@ export const ScheduleClassroomView: React.FC = () => {
                       className="liquid-glass-pill flex-1 min-h-[44px] px-3 text-slate-100 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <XCircle className="h-3.5 w-3.5" />
-                      Cancel & Refund {session.credits_held.toFixed(2)} cr
+                      Cancel & Refund {displayedEscrow.toFixed(2)} cr
                     </motion.button>
                   )}
 
@@ -271,7 +363,11 @@ export const ScheduleClassroomView: React.FC = () => {
                             whileTap={{ scale: 0.97 }}
                             type="button"
                             onClick={() =>
-                              setModState({ session, mode: 'remove' })
+                              setModState({
+                                session,
+                                mode: 'remove',
+                                targetLearnerId: firstActiveLearnerId,
+                              })
                             }
                             aria-label="Remove learner from class"
                             className="liquid-glass-pill min-h-[44px] min-w-[44px] px-3 border-amber-300/35 text-amber-100 flex items-center justify-center cursor-pointer"
@@ -282,7 +378,11 @@ export const ScheduleClassroomView: React.FC = () => {
                             whileTap={{ scale: 0.97 }}
                             type="button"
                             onClick={() =>
-                              setModState({ session, mode: 'block' })
+                              setModState({
+                                session,
+                                mode: 'block',
+                                targetLearnerId: firstActiveLearnerId,
+                              })
                             }
                             aria-label="Permanently block learner"
                             className="liquid-glass-pill min-h-[44px] min-w-[44px] px-3 border-rose-400/35 text-rose-100 flex items-center justify-center cursor-pointer"
@@ -326,6 +426,7 @@ export const ScheduleClassroomView: React.FC = () => {
         <ModerationModal
           session={modState.session}
           mode={modState.mode}
+          targetLearnerId={modState.targetLearnerId}
           onClose={() => setModState(null)}
         />
       )}

@@ -1,15 +1,17 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   AlertCircle,
   Bell,
   BellRing,
   CheckCircle2,
+  History,
   Lock,
   LogOut,
   Plus,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Star,
   Trash2,
   Wallet,
@@ -18,6 +20,7 @@ import { useApp } from '../context/AppContext';
 import { SKILL_CATEGORIES } from '../lib/recommendations';
 import type { ExperienceLevel } from '../types/database';
 import { Avatar } from '../components/ui/Avatar';
+import { AvatarPicker } from '../components/ui/AvatarPicker';
 import { RollingCounter } from '../components/ui/RollingCounter';
 
 const EXPERIENCE_LEVELS: ExperienceLevel[] = [
@@ -33,6 +36,8 @@ export const ProfileWalletView: React.FC = () => {
     mySkills,
     learningLogs,
     reviews,
+    sessions,
+    getSessionParticipants,
     pushEnabled,
     isDemoMode,
     updateProfileBio,
@@ -45,6 +50,9 @@ export const ProfileWalletView: React.FC = () => {
 
   const [name, setName] = useState(currentUser?.name || '');
   const [bio, setBio] = useState(currentUser?.bio || '');
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(
+    currentUser?.avatar_url ?? null
+  );
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [newSkillName, setNewSkillName] = useState('');
@@ -58,6 +66,50 @@ export const ProfileWalletView: React.FC = () => {
   const [pwSuccess, setPwSuccess] = useState<string | null>(null);
   const [savingPassword, setSavingPassword] = useState(false);
 
+  const walletHistory = useMemo(() => {
+    if (!currentUser) return [];
+    return sessions
+      .filter(
+        (s) =>
+          s.status === 'completed' ||
+          (s.status === 'removed_by_teacher' && s.credits_transferred > 0)
+      )
+      .map((s) => {
+        const isTeacher = s.teacher_id === currentUser.id;
+        if (isTeacher) {
+          const mins = s.actual_mins ?? 0;
+          const fallbackBase = Number((mins / 30).toFixed(2));
+          const base = s.base_credits_earned ?? fallbackBase;
+          const bonus =
+            s.bonus_credits_earned ?? (mins >= 5 ? fallbackBase : 0);
+          return {
+            id: s.id,
+            skillName: s.skill_name,
+            date: s.scheduled_at,
+            mins,
+            role: 'teaching' as const,
+            baseCredits: base,
+            bonusCredits: bonus,
+            totalCredits: Number((base + bonus).toFixed(2)),
+          };
+        }
+        const mySeat = getSessionParticipants(s.id).find(
+          (p) => p.learner_id === currentUser.id
+        );
+        const spent = mySeat?.credits_transferred ?? s.credits_transferred;
+        return {
+          id: s.id,
+          skillName: s.skill_name,
+          date: s.scheduled_at,
+          mins: s.actual_mins ?? 0,
+          role: 'learning' as const,
+          baseCredits: spent,
+          bonusCredits: 0,
+          totalCredits: spent,
+        };
+      });
+  }, [currentUser, getSessionParticipants, sessions]);
+
   if (!currentUser) return null;
 
   const myReviews = reviews.filter((r) => r.reviewee_id === currentUser.id);
@@ -65,7 +117,7 @@ export const ProfileWalletView: React.FC = () => {
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingProfile(true);
-    await updateProfileBio(name, bio);
+    await updateProfileBio(name, bio, avatarUrl);
     setSavingProfile(false);
   };
 
@@ -151,8 +203,8 @@ export const ProfileWalletView: React.FC = () => {
               <span className="text-sm text-slate-300/85">credits</span>
             </div>
             <p className="text-xs text-slate-300/75 tabular-nums">
-              Equals {Math.round(currentUser.credits * 30)} minutes of 1-on-1
-              learning (30m = 1.00 cr).
+              Equals {Math.round(currentUser.credits * 30)} minutes of learning
+              (30m = 1.00 cr). Earn 2× credits when teaching (5+ mins).
             </p>
 
             <div className="pt-3 border-t border-white/12 flex items-center justify-between gap-3">
@@ -176,6 +228,72 @@ export const ProfileWalletView: React.FC = () => {
                 {currentUser.review_count}
               </span>
             </div>
+          </div>
+
+          {/* Wallet History (Base Teaching + Teaching Bonus Split) */}
+          <div className="liquid-glass rounded-[24px] p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-white flex items-center gap-1.5">
+                <History className="h-4 w-4 text-cyan-300" />
+                Wallet History
+              </h2>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-400/10 border border-emerald-300/20 text-[10px] font-mono text-emerald-200">
+                <Sparkles className="h-2.5 w-2.5" />
+                2× Teaching
+              </span>
+            </div>
+            {walletHistory.length === 0 ? (
+              <p className="text-xs text-slate-300/80">
+                Settled classes will show Base Teaching, Teaching Bonus (2×),
+                and learning spends here.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {walletHistory.map((item) => (
+                  <div
+                    key={item.id}
+                    className="liquid-glass-inner rounded-[16px] px-3.5 py-2.5 text-xs space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-medium text-white truncate">
+                        {item.skillName}
+                      </span>
+                      <span
+                        className={`font-mono font-semibold tabular-nums shrink-0 ${
+                          item.role === 'teaching'
+                            ? 'text-emerald-300'
+                            : 'text-slate-200'
+                        }`}
+                      >
+                        {item.role === 'teaching' ? '+' : '-'}
+                        {item.totalCredits.toFixed(2)} cr
+                      </span>
+                    </div>
+
+                    {item.role === 'teaching' ? (
+                      <div className="grid grid-cols-2 gap-1.5 text-[11px] tabular-nums pt-1 border-t border-white/10">
+                        <div className="text-slate-300/85">
+                          Base Teaching:{' '}
+                          <span className="text-white font-medium">
+                            +{item.baseCredits.toFixed(2)} cr
+                          </span>
+                        </div>
+                        <div className="text-emerald-200/90 text-right">
+                          Teaching Bonus:{' '}
+                          <span className="text-emerald-300 font-medium">
+                            +{item.bonusCredits.toFixed(2)} cr
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-slate-400 tabular-nums">
+                        Learning session · {item.mins}m settled
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Native Web Push Card */}
@@ -256,8 +374,8 @@ export const ProfileWalletView: React.FC = () => {
           >
             <div className="flex items-center gap-3">
               <Avatar
-                name={currentUser.name}
-                avatarUrl={currentUser.avatar_url}
+                name={name || currentUser.name}
+                avatarUrl={avatarUrl}
                 size="lg"
               />
               <div>
@@ -265,10 +383,15 @@ export const ProfileWalletView: React.FC = () => {
                   Public Mentor Profile
                 </h2>
                 <p className="text-xs text-slate-300/80">
-                  Zero-storage avatar via OAuth or SVG initials.
+                  Pick a lightweight preset DP or keep your OAuth / SVG initials.
                 </p>
               </div>
             </div>
+
+            <AvatarPicker
+              value={avatarUrl}
+              onChange={setAvatarUrl}
+            />
 
             <div className="space-y-3">
               <div>

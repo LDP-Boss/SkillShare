@@ -3,10 +3,12 @@ import { motion } from 'motion/react';
 import {
   ArrowUpRight,
   CalendarPlus,
+  Clock,
   MessageSquare,
   Search,
   Sparkles,
   Star,
+  Users,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { SKILL_CATEGORIES } from '../lib/recommendations';
@@ -18,16 +20,72 @@ export const DiscoverView: React.FC = () => {
   const {
     currentUser,
     mentors,
+    sessions,
     recommendations,
     openChatWithPeer,
+    getSessionParticipants,
+    getPeerProfile,
+    bookSession,
   } = useApp();
 
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [joiningSessionId, setJoiningSessionId] = useState<string | null>(null);
   const [bookingTarget, setBookingTarget] = useState<{
     mentor: MentorWithSkills;
     skill?: string;
   } | null>(null);
+
+  const openGroupSessions = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return sessions
+      .filter((s) => {
+        if (s.status !== 'pending' && s.status !== 'confirmed') return false;
+        if (s.teacher_id === currentUser?.id) return false;
+        if ((s.max_learners || 1) <= 1) return false;
+        const participants = getSessionParticipants(s.id);
+        const activeSeats = participants.filter((p) => p.status === 'joined');
+        const alreadyJoined = activeSeats.some(
+          (p) => p.learner_id === currentUser?.id
+        );
+        if (alreadyJoined) return false;
+        if (activeSeats.length >= (s.max_learners || 5)) return false;
+
+        const teacher = getPeerProfile(s.teacher_id);
+        if (!q) return true;
+        return (
+          s.skill_name.toLowerCase().includes(q) ||
+          Boolean(teacher?.name.toLowerCase().includes(q))
+        );
+      })
+      .map((s) => {
+        const activeCount = getSessionParticipants(s.id).filter(
+          (p) => p.status === 'joined'
+        ).length;
+        return {
+          session: s,
+          teacher: getPeerProfile(s.teacher_id),
+          filledSeats: activeCount,
+          maxSeats: s.max_learners || 5,
+        };
+      });
+  }, [currentUser?.id, getPeerProfile, getSessionParticipants, query, sessions]);
+
+  const handleJoinGroupSeat = async (sessionId: string) => {
+    const target = openGroupSessions.find((g) => g.session.id === sessionId);
+    if (!target) return;
+    setJoiningSessionId(sessionId);
+    await bookSession({
+      teacherId: target.session.teacher_id,
+      skillName: target.session.skill_name,
+      scheduledAt: target.session.scheduled_at,
+      estimatedMins: target.session.estimated_mins,
+      meetingUrl: target.session.meeting_url || '',
+      sessionId: target.session.id,
+      maxLearners: target.maxSeats,
+    });
+    setJoiningSessionId(null);
+  };
 
   const filteredMentors = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -62,8 +120,8 @@ export const DiscoverView: React.FC = () => {
             Find a peer mentor
           </h1>
           <p className="text-sm text-slate-300/80 max-w-xl">
-            Book flexible 1-on-1 sessions from 10 to 180 minutes. Credits are
-            held in escrow and settled only for minutes taught.
+            Book flexible 1-on-1 or small-group sessions from 10 to 180 minutes.
+            Credits are held in escrow and settled only for minutes taught.
           </p>
         </div>
 
@@ -123,7 +181,7 @@ export const DiscoverView: React.FC = () => {
             {recommendations.map((rec) => (
               <div
                 key={rec.triggerTopic}
-                className="liquid-glass liquid-glass-sheen rounded-[24px] p-5 space-y-4"
+                className="bg-slate-900/80 border border-white/10 rounded-[24px] p-5 space-y-4 shadow-lg shadow-black/25"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
@@ -199,6 +257,97 @@ export const DiscoverView: React.FC = () => {
         </section>
       )}
 
+      {openGroupSessions.length > 0 && (
+        <section
+          aria-label="Open Group Classes"
+          className="space-y-3 md:max-w-3xl md:mx-auto lg:max-w-none"
+        >
+          <div className="flex items-center justify-between gap-2 text-xs text-slate-300/80">
+            <span className="font-mono uppercase tracking-wider flex items-center gap-1.5 text-amber-200">
+              <Users className="h-3.5 w-3.5" />
+              Open Group Classes ({openGroupSessions.length})
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {openGroupSessions.map(
+              ({ session, teacher, filledSeats, maxSeats }) => {
+                const escrowCost = Number(
+                  (session.estimated_mins / 30).toFixed(2)
+                );
+                const when = new Date(session.scheduled_at).toLocaleString([], {
+                  month: 'short',
+                  day: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                });
+                const busy = joiningSessionId === session.id;
+                return (
+                  <article
+                    key={session.id}
+                    className="bg-slate-900/80 border border-white/10 rounded-[24px] p-5 flex flex-col justify-between gap-4 shadow-lg shadow-black/25"
+                  >
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-300/12 border border-amber-300/25 text-[11px] font-mono text-amber-100 tabular-nums">
+                          <Users className="h-3 w-3" />
+                          {filledSeats} / {maxSeats} seats filled
+                        </span>
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-400/10 border border-emerald-300/20 text-[10px] font-mono text-emerald-200">
+                          2× Credits for Teaching
+                        </span>
+                      </div>
+
+                      <div>
+                        <h3 className="text-base font-semibold text-white">
+                          {session.skill_name}
+                        </h3>
+                        <p className="text-xs text-slate-300/80 mt-0.5 flex items-center gap-1.5 tabular-nums">
+                          <Clock className="h-3.5 w-3.5 text-slate-400" />
+                          {when} · {session.estimated_mins}m
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2.5 pt-1">
+                        <Avatar
+                          name={teacher?.name || 'Mentor'}
+                          avatarUrl={teacher?.avatar_url}
+                          size="sm"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-medium text-white truncate">
+                            Hosted by {teacher?.name || 'Peer Mentor'}
+                          </p>
+                          {teacher && (
+                            <p className="text-[11px] text-amber-200/90 tabular-nums">
+                              ★ {teacher.avg_rating.toFixed(1)} by{' '}
+                              {teacher.review_count} users
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <motion.button
+                      whileTap={{ scale: 0.97 }}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleJoinGroupSeat(session.id)}
+                      className="min-h-[44px] w-full px-3.5 rounded-2xl bg-white hover:bg-slate-100 text-slate-950 font-semibold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer shadow-lg shadow-white/10 tabular-nums disabled:opacity-60"
+                    >
+                      <Users className="h-3.5 w-3.5" />
+                      {busy
+                        ? 'Joining Seat...'
+                        : `Join Seat (${escrowCost.toFixed(2)} cr)`}
+                    </motion.button>
+                  </article>
+                );
+              }
+            )}
+          </div>
+        </section>
+      )}
+
       <section className="space-y-3 md:max-w-3xl md:mx-auto lg:max-w-none">
         <div className="flex items-center justify-between text-xs text-slate-300/80">
           <span className="font-mono uppercase tracking-wider">
@@ -207,7 +356,7 @@ export const DiscoverView: React.FC = () => {
         </div>
 
         {filteredMentors.length === 0 ? (
-          <div className="liquid-glass rounded-[24px] p-8 text-left space-y-2">
+          <div className="bg-slate-900/80 border border-white/10 rounded-[24px] p-8 text-left space-y-2">
             <h3 className="text-base font-semibold text-white">
               No mentors match this filter
             </h3>
@@ -220,7 +369,7 @@ export const DiscoverView: React.FC = () => {
             {filteredMentors.map((mentor) => (
               <article
                 key={mentor.id}
-                className="liquid-glass rounded-[24px] p-5 flex flex-col justify-between gap-4 transition-transform duration-200 hover:-translate-y-0.5"
+                className="bg-slate-900/80 border border-white/10 rounded-[24px] p-5 flex flex-col justify-between gap-4 transition-transform duration-200 hover:-translate-y-0.5 shadow-lg shadow-black/25"
               >
                 <div className="space-y-3.5">
                   <div className="flex items-start gap-3">

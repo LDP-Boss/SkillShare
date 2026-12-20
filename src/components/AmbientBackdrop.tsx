@@ -3,75 +3,49 @@ import React from 'react';
 export const AmbientBackdrop: React.FC = () => {
   return (
     <div
-      className="fixed inset-0 -z-10 overflow-hidden bg-[#07080c] pointer-events-none"
+      className="fixed inset-0 -z-10 overflow-hidden bg-[#0B0D10] pointer-events-none"
       aria-hidden="true"
     >
-      {/* Deep Violet top-left ambient light orb */}
+      {/* Muted slate top-left atmospheric light (opacity <= 0.18) */}
       <div
-        className="ambient-orb-a absolute -top-36 -left-28 h-[560px] w-[560px] rounded-full opacity-45"
+        className="ambient-orb-a absolute -top-32 -left-24 h-[520px] w-[520px] rounded-full opacity-[0.17]"
         style={{
           background:
-            'radial-gradient(circle, rgba(124, 58, 237, 0.68) 0%, rgba(109, 40, 217, 0.24) 42%, rgba(7, 8, 12, 0) 72%)',
+            'radial-gradient(circle, rgba(148, 163, 184, 0.85) 0%, rgba(148, 163, 184, 0) 72%)',
         }}
       />
 
-      {/* Electric Blue / Cyan top-right ambient light orb */}
+      {/* Muted sage-teal mid-right atmospheric light (opacity <= 0.16) */}
       <div
-        className="ambient-orb-b absolute top-[12%] -right-32 h-[580px] w-[580px] rounded-full opacity-40"
+        className="ambient-orb-b absolute top-[14%] -right-28 h-[520px] w-[520px] rounded-full opacity-[0.15]"
         style={{
           background:
-            'radial-gradient(circle, rgba(6, 182, 212, 0.65) 0%, rgba(37, 99, 235, 0.28) 44%, rgba(7, 8, 12, 0) 74%)',
+            'radial-gradient(circle, rgba(132, 169, 140, 0.85) 0%, rgba(132, 169, 140, 0) 72%)',
         }}
       />
 
-      {/* Crimson / Warm Coral bottom-center ambient light orb */}
+      {/* Warm amber-ivory bottom-left atmospheric light (opacity <= 0.16) */}
       <div
-        className="ambient-orb-c absolute -bottom-44 left-[18%] h-[600px] w-[600px] rounded-full opacity-35"
+        className="ambient-orb-c absolute -bottom-40 left-[18%] h-[540px] w-[540px] rounded-full opacity-[0.16]"
         style={{
           background:
-            'radial-gradient(circle, rgba(244, 63, 94, 0.56) 0%, rgba(251, 113, 133, 0.22) 42%, rgba(7, 8, 12, 0) 74%)',
+            'radial-gradient(circle, rgba(217, 179, 130, 0.85) 0%, rgba(217, 179, 130, 0) 72%)',
         }}
       />
 
-      {/* Subtle secondary indigo core bloom for mid-viewport glass refraction */}
-      <div
-        className="absolute top-[42%] left-[38%] h-[420px] w-[420px] rounded-full opacity-25"
-        style={{
-          background:
-            'radial-gradient(circle, rgba(59, 130, 246, 0.55) 0%, rgba(7, 8, 12, 0) 70%)',
-        }}
-      />
-
-      {/* SVG defs: subtle film grain + optional edge refraction displacement filter */}
+      {/* Microscopic 2% SVG fractal film grain overlay */}
       <svg
-        className="absolute inset-0 h-full w-full opacity-[0.025] mix-blend-overlay"
+        className="absolute inset-0 h-full w-full opacity-[0.02] mix-blend-overlay"
         xmlns="http://www.w3.org/2000/svg"
       >
-        <defs>
-          <filter id="skillshare-film-grain">
-            <feTurbulence
-              type="fractalNoise"
-              baseFrequency="0.80"
-              numOctaves="3"
-              stitchTiles="stitch"
-            />
-          </filter>
-          <filter id="liquid-glass-refract" x="-5%" y="-5%" width="110%" height="110%">
-            <feTurbulence
-              type="fractalNoise"
-              baseFrequency="0.015"
-              numOctaves="2"
-              result="noise"
-            />
-            <feDisplacementMap
-              in="SourceGraphic"
-              in2="noise"
-              scale="3"
-              xChannelSelector="R"
-              yChannelSelector="G"
-            />
-          </filter>
-        </defs>
+        <filter id="skillshare-film-grain">
+          <feTurbulence
+            type="fractalNoise"
+            baseFrequency="0.82"
+            numOctaves="3"
+            stitchTiles="stitch"
+          />
+        </filter>
         <rect width="100%" height="100%" filter="url(#skillshare-film-grain)" />
       </svg>
     </div>

@@ -13,6 +13,7 @@ import {
   DEMO_MENTORS,
   DEMO_MESSAGES,
   DEMO_MY_SKILLS,
+  DEMO_PARTICIPANTS,
   DEMO_REVIEWS,
   DEMO_SESSIONS,
 } from '../lib/demoData';
@@ -28,6 +29,7 @@ import {
   isSupabaseConfigured,
   supabase,
 } from '../lib/supabase';
+import { generateMeetingUrl } from '../lib/video';
 import type {
   ChatMessage,
   ExperienceLevel,
@@ -35,6 +37,7 @@ import type {
   MentorWithSkills,
   NavTab,
   ReviewRecord,
+  SessionParticipant,
   SessionRecord,
   UserBlock,
   UserProfile,
@@ -51,6 +54,7 @@ interface AppContextValue {
   mySkills: UserSkill[];
   mentors: MentorWithSkills[];
   sessions: SessionRecord[];
+  sessionParticipants: SessionParticipant[];
   blocks: UserBlock[];
   learningLogs: LearningLog[];
   reviews: ReviewRecord[];
@@ -88,12 +92,17 @@ interface AppContextValue {
   completeOnboarding: (payload: {
     name: string;
     bio: string;
+    avatarUrl?: string | null;
     skillName: string;
     category: string;
     experienceLevel: ExperienceLevel;
   }) => Promise<boolean>;
   // Profile & Skills
-  updateProfileBio: (name: string, bio: string) => Promise<boolean>;
+  updateProfileBio: (
+    name: string,
+    bio: string,
+    avatarUrl?: string | null
+  ) => Promise<boolean>;
   addTeachableSkill: (payload: {
     skillName: string;
     category: string;
@@ -101,13 +110,15 @@ interface AppContextValue {
   }) => Promise<boolean>;
   removeTeachableSkill: (skillId: string) => Promise<void>;
   enablePushNotifications: () => Promise<boolean>;
-  // Session Lifecycle & Credit Escrow
+  // Session Lifecycle, Group Seats & Credit Escrow
   bookSession: (payload: {
     teacherId: string;
     skillName: string;
     scheduledAt: string;
     estimatedMins: number;
     meetingUrl: string;
+    sessionId?: string | null;
+    maxLearners?: number;
   }) => Promise<boolean>;
   confirmSession: (sessionId: string, meetingUrl?: string) => Promise<boolean>;
   startLiveClass: (sessionId: string) => Promise<void>;
@@ -116,7 +127,8 @@ interface AppContextValue {
   removeLearnerFromClass: (
     sessionId: string,
     reason: string,
-    actualMins: number
+    actualMins: number,
+    learnerId?: string
   ) => Promise<boolean>;
   blockLearner: (payload: {
     learnerId: string;
@@ -137,8 +149,13 @@ interface AppContextValue {
     content: string,
     sessionId?: string | null
   ) => Promise<boolean>;
+  sendSessionChatMessage: (
+    sessionId: string,
+    content: string
+  ) => Promise<boolean>;
   markThreadRead: (peerId: string) => Promise<void>;
   getPeerProfile: (userId: string) => UserProfile | undefined;
+  getSessionParticipants: (sessionId: string) => SessionParticipant[];
   isBlockedPair: (userId: string) => boolean;
 }
 
@@ -154,9 +171,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     hasPendingPasswordRecovery()
   );
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+  const [allUsers, setAllUsers] = useState<UserProfile[]>([]);
   const [mySkills, setMySkills] = useState<UserSkill[]>([]);
   const [mentors, setMentors] = useState<MentorWithSkills[]>([]);
   const [sessions, setSessions] = useState<SessionRecord[]>([]);
+  const [sessionParticipants, setSessionParticipants] = useState<
+    SessionParticipant[]
+  >([]);
   const [blocks, setBlocks] = useState<UserBlock[]>([]);
   const [learningLogs, setLearningLogs] = useState<LearningLog[]>([]);
   const [reviews, setReviews] = useState<ReviewRecord[]>([]);
@@ -184,6 +205,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         allUsersRes,
         allSkillsRes,
         sessionsRes,
+        participantsRes,
         blocksRes,
         logsRes,
         reviewsRes,
@@ -196,8 +218,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         supabase
           .from('sessions')
           .select('*')
-          .or(`teacher_id.eq.${userId},learner_id.eq.${userId}`)
           .order('scheduled_at', { ascending: true }),
+        supabase
+          .from('session_participants')
+          .select('*')
+          .order('joined_at', { ascending: true }),
         supabase
           .from('user_blocks')
           .select('*')
@@ -210,7 +235,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         supabase
           .from('messages')
           .select('*')
-          .or(`sender_id.eq.${userId},receiver_id.eq.${userId}`)
           .order('created_at', { ascending: true }),
       ]);
 
@@ -240,6 +264,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
           avg_rating: Number(u.avg_rating),
         });
       });
+      setAllUsers(Array.from(usersMap.values()));
 
       const skillsByUser = new Map<string, UserSkill[]>();
       (allSkillsRes.data || []).forEach((sk) => {
@@ -262,6 +287,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
             ...s,
             credits_held: Number(s.credits_held),
             credits_transferred: Number(s.credits_transferred),
+            base_credits_earned: Number(s.base_credits_earned ?? 0),
+            bonus_credits_earned: Number(s.bonus_credits_earned ?? 0),
+            max_learners: Number(s.max_learners ?? 5),
+          }))
+        );
+      }
+
+      if (!participantsRes.error && participantsRes.data) {
+        setSessionParticipants(
+          participantsRes.data.map((sp) => ({
+            ...sp,
+            credits_held: Number(sp.credits_held),
+            credits_transferred: Number(sp.credits_transferred),
           }))
         );
       }
@@ -331,7 +369,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     };
   }, [loadSupabaseData]);
 
-  // Realtime WebSocket Subscriptions for Messages & Sessions
+  // Global Realtime WebSocket Subscriptions for Messages, Sessions & Group Participants
   useEffect(() => {
     if (!supabase || isDemoMode || !currentUser) return;
 
@@ -346,14 +384,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         },
         (payload) => {
           const msg = payload.new as ChatMessage;
-          if (
-            msg.sender_id === currentUser.id ||
-            msg.receiver_id === currentUser.id
-          ) {
-            setMessages((prev) =>
-              prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]
-            );
-          }
+          setMessages((prev) =>
+            prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]
+          );
         }
       )
       .on(
@@ -362,6 +395,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
           event: '*',
           schema: 'public',
           table: 'sessions',
+        },
+        () => {
+          loadSupabaseData(currentUser.id);
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'session_participants',
         },
         () => {
           loadSupabaseData(currentUser.id);
@@ -387,9 +431,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     setIsDemoMode(true);
     setIsAuthenticated(true);
     setCurrentUser(DEMO_CURRENT_USER);
+    setAllUsers([DEMO_CURRENT_USER, ...DEMO_MENTORS]);
     setMySkills(DEMO_MY_SKILLS);
     setMentors(DEMO_MENTORS);
     setSessions(DEMO_SESSIONS);
+    setSessionParticipants(DEMO_PARTICIPANTS);
     setBlocks(DEMO_BLOCKS);
     setLearningLogs(DEMO_LEARNING_LOGS);
     setReviews(DEMO_REVIEWS);
@@ -467,10 +513,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         notifyError('ERR_AUTH', error, { severity: 'toast' });
         return { ok: false, error: error.message };
       }
-      if (data.user && data.user.identities && data.user.identities.length === 0) {
+      if (
+        data.user &&
+        data.user.identities &&
+        data.user.identities.length === 0
+      ) {
         return {
           ok: false,
-          error: 'An account with this email already exists. Try signing in instead.',
+          error:
+            'An account with this email already exists. Try signing in instead.',
         };
       }
       return {
@@ -548,6 +599,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     async (payload: {
       name: string;
       bio: string;
+      avatarUrl?: string | null;
       skillName: string;
       category: string;
       experienceLevel: ExperienceLevel;
@@ -567,6 +619,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
                 ...prev,
                 name: payload.name.trim(),
                 bio: payload.bio.trim(),
+                avatar_url:
+                  payload.avatarUrl !== undefined
+                    ? payload.avatarUrl
+                    : prev.avatar_url,
                 credits: 5.0,
               }
             : prev
@@ -576,9 +632,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         return true;
       }
 
+      const updateFields: Record<string, unknown> = {
+        name: payload.name.trim(),
+        bio: payload.bio.trim(),
+      };
+      if (payload.avatarUrl !== undefined) {
+        updateFields.avatar_url = payload.avatarUrl;
+      }
+
       const { error: userErr } = await supabase
         .from('users')
-        .update({ name: payload.name.trim(), bio: payload.bio.trim() })
+        .update(updateFields)
         .eq('id', currentUser.id);
       if (userErr) {
         notifyError('ERR_AUTH', userErr, {
@@ -610,17 +674,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 
   const updateProfileBio = useCallback(
-    async (name: string, bio: string) => {
+    async (name: string, bio: string, avatarUrl?: string | null) => {
       if (!currentUser) return false;
+      const resolvedAvatar =
+        avatarUrl !== undefined ? avatarUrl : currentUser.avatar_url;
+
       if (isDemoMode || !supabase) {
         setCurrentUser((prev) =>
-          prev ? { ...prev, name: name.trim(), bio: bio.trim() } : prev
+          prev
+            ? {
+                ...prev,
+                name: name.trim(),
+                bio: bio.trim(),
+                avatar_url: resolvedAvatar,
+              }
+            : prev
         );
         return true;
       }
       const { error } = await supabase
         .from('users')
-        .update({ name: name.trim(), bio: bio.trim() })
+        .update({
+          name: name.trim(),
+          bio: bio.trim(),
+          avatar_url: resolvedAvatar,
+        })
         .eq('id', currentUser.id);
       if (error) {
         notifyError('ERR_UNKNOWN', error, {
@@ -630,7 +708,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         return false;
       }
       setCurrentUser((prev) =>
-        prev ? { ...prev, name: name.trim(), bio: bio.trim() } : prev
+        prev
+          ? {
+              ...prev,
+              name: name.trim(),
+              bio: bio.trim(),
+              avatar_url: resolvedAvatar,
+            }
+          : prev
       );
       return true;
     },
@@ -720,6 +805,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     [blocks, currentUser?.id]
   );
 
+  const getSessionParticipants = useCallback(
+    (sessionId: string): SessionParticipant[] => {
+      const list = sessionParticipants.filter(
+        (sp) => sp.session_id === sessionId
+      );
+      if (list.length > 0) return list;
+      const sess = sessions.find((s) => s.id === sessionId);
+      if (!sess) return [];
+      return [
+        {
+          id: `legacy-${sess.id}`,
+          session_id: sess.id,
+          learner_id: sess.learner_id,
+          credits_held: sess.credits_held,
+          credits_transferred: sess.credits_transferred,
+          status:
+            sess.status === 'completed'
+              ? 'completed'
+              : sess.status === 'removed_by_teacher'
+                ? 'removed_by_teacher'
+                : sess.status === 'cancelled'
+                  ? 'cancelled'
+                  : 'joined',
+          termination_reason: sess.termination_reason,
+          joined_at: sess.created_at || sess.scheduled_at,
+        },
+      ];
+    },
+    [sessionParticipants, sessions]
+  );
+
   const bookSession = useCallback(
     async (payload: {
       teacherId: string;
@@ -727,6 +843,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       scheduledAt: string;
       estimatedMins: number;
       meetingUrl: string;
+      sessionId?: string | null;
+      maxLearners?: number;
     }) => {
       if (!currentUser) return false;
 
@@ -734,24 +852,88 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         notifyError(
           'ERR_TEACHER_BLOCKED',
           'You are blocked from booking classes with this teacher.',
-          { user_id: currentUser.id, rpc: 'book_session' }
+          { user_id: currentUser.id, rpc: 'book_session_with_escrow' }
         );
         return false;
       }
 
       const escrowCredits = Number((payload.estimatedMins / 30).toFixed(2));
+      const finalMeetingUrl =
+        payload.meetingUrl.trim() || generateMeetingUrl(payload.skillName);
 
       if (isDemoMode || !supabase) {
         if (currentUser.credits < escrowCredits) {
           notifyError(
             'ERR_CREDIT_ESCROW',
             `Insufficient credits: need ${escrowCredits.toFixed(2)}, have ${currentUser.credits.toFixed(2)}.`,
-            { user_id: currentUser.id, rpc: 'book_session' }
+            { user_id: currentUser.id, rpc: 'book_session_with_escrow' }
           );
           return false;
         }
+
+        if (payload.sessionId) {
+          const existing = sessions.find((s) => s.id === payload.sessionId);
+          if (!existing) return false;
+          const activeSeats = sessionParticipants.filter(
+            (sp) =>
+              sp.session_id === payload.sessionId && sp.status === 'joined'
+          );
+          if (activeSeats.some((sp) => sp.learner_id === currentUser.id)) {
+            notifyError(
+              'ERR_SESSION_STATE',
+              'You already reserved a seat in this group class.',
+              { session_id: payload.sessionId, rpc: 'book_session_with_escrow' }
+            );
+            return false;
+          }
+          if (activeSeats.length >= existing.max_learners) {
+            notifyError(
+              'ERR_SESSION_STATE',
+              `Group class is full (${activeSeats.length} / ${existing.max_learners} seats filled).`,
+              { session_id: payload.sessionId, rpc: 'book_session_with_escrow' }
+            );
+            return false;
+          }
+
+          setCurrentUser((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  credits: Number((prev.credits - escrowCredits).toFixed(2)),
+                }
+              : prev
+          );
+          setSessions((prev) =>
+            prev.map((s) =>
+              s.id === payload.sessionId
+                ? {
+                    ...s,
+                    credits_held: Number(
+                      (s.credits_held + escrowCredits).toFixed(2)
+                    ),
+                  }
+                : s
+            )
+          );
+          setSessionParticipants((prev) => [
+            ...prev,
+            {
+              id: `part-${Date.now()}`,
+              session_id: payload.sessionId!,
+              learner_id: currentUser.id,
+              credits_held: escrowCredits,
+              credits_transferred: 0,
+              status: 'joined',
+              termination_reason: null,
+              joined_at: new Date().toISOString(),
+            },
+          ]);
+          return true;
+        }
+
+        const newId = `sess-${Date.now()}`;
         const created: SessionRecord = {
-          id: `sess-${Date.now()}`,
+          id: newId,
           teacher_id: payload.teacherId,
           learner_id: currentUser.id,
           skill_name: payload.skillName,
@@ -760,9 +942,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
           actual_mins: null,
           credits_held: escrowCredits,
           credits_transferred: 0,
-          meeting_url:
-            payload.meetingUrl.trim() ||
-            `https://meet.jit.si/SkillShare-${Date.now()}`,
+          base_credits_earned: 0,
+          bonus_credits_earned: 0,
+          max_learners: payload.maxLearners ?? 5,
+          meeting_url: finalMeetingUrl,
           status: 'pending',
           termination_reason: null,
           started_at: null,
@@ -776,20 +959,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
             : prev
         );
         setSessions((prev) => [created, ...prev]);
+        setSessionParticipants((prev) => [
+          ...prev,
+          {
+            id: `part-${Date.now()}`,
+            session_id: newId,
+            learner_id: currentUser.id,
+            credits_held: escrowCredits,
+            credits_transferred: 0,
+            status: 'joined',
+            termination_reason: null,
+            joined_at: new Date().toISOString(),
+          },
+        ]);
         return true;
       }
 
-      const { data, error } = await supabase.rpc('book_session', {
+      const { data, error } = await supabase.rpc('book_session_with_escrow', {
         p_teacher_id: payload.teacherId,
         p_skill_name: payload.skillName,
         p_scheduled_at: payload.scheduledAt,
         p_estimated_mins: payload.estimatedMins,
-        p_meeting_url: payload.meetingUrl,
+        p_meeting_url: finalMeetingUrl,
+        p_session_id: payload.sessionId || null,
+        p_max_learners: payload.maxLearners ?? 5,
       });
 
       if (error) {
         notifyError('ERR_CREDIT_ESCROW', error, {
-          rpc: 'book_session',
+          rpc: 'book_session_with_escrow',
+          session_id: payload.sessionId || null,
           user_id: currentUser.id,
         });
         return false;
@@ -797,8 +996,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
 
       await triggerPushAlert({
         userId: payload.teacherId,
-        title: `New Class Request: ${payload.skillName}`,
-        body: `${currentUser.name} requested a ${payload.estimatedMins}-min session (${escrowCredits.toFixed(2)} cr escrowed).`,
+        title: payload.sessionId
+          ? `Learner Joined Group Class: ${payload.skillName}`
+          : `New Class Request: ${payload.skillName}`,
+        body: `${currentUser.name} reserved a seat (${payload.estimatedMins}m · ${escrowCredits.toFixed(2)} cr escrowed).`,
         url: '/?tab=schedule',
         type: 'booking',
       });
@@ -808,7 +1009,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       }
       return true;
     },
-    [currentUser, isBlockedPair, isDemoMode, loadSupabaseData]
+    [
+      currentUser,
+      isBlockedPair,
+      isDemoMode,
+      loadSupabaseData,
+      sessionParticipants,
+      sessions,
+    ]
   );
 
   const confirmSession = useCallback(
@@ -846,19 +1054,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       }
 
       if (target) {
-        await triggerPushAlert({
-          userId: target.learner_id,
-          title: `Class Confirmed: ${target.skill_name}`,
-          body: `${currentUser.name} confirmed your upcoming session.`,
-          url: '/?tab=schedule',
-          type: 'booking',
-        });
+        const enrolled = getSessionParticipants(sessionId).filter(
+          (p) => p.status === 'joined'
+        );
+        await Promise.all(
+          enrolled.map((p) =>
+            triggerPushAlert({
+              userId: p.learner_id,
+              title: `Class Confirmed: ${target.skill_name}`,
+              body: `${currentUser.name} confirmed your upcoming session.`,
+              url: '/?tab=schedule',
+              type: 'booking',
+            })
+          )
+        );
       }
 
       await loadSupabaseData(currentUser.id);
       return true;
     },
-    [currentUser, isDemoMode, loadSupabaseData, sessions]
+    [
+      currentUser,
+      getSessionParticipants,
+      isDemoMode,
+      loadSupabaseData,
+      sessions,
+    ]
   );
 
   const startLiveClass = useCallback(
@@ -900,36 +1121,58 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
 
       if (isDemoMode || !supabase) {
         const clampedMins = Math.max(1, Math.round(actualMins));
-        const transferred = Math.min(
-          target.credits_held,
-          Number((clampedMins / 30).toFixed(2))
+        const learnerRate = Number((clampedMins / 30).toFixed(2));
+        const baseTeaching = Math.min(
+          Number((target.estimated_mins / 30).toFixed(2)),
+          learnerRate
         );
-        const refund = Math.max(
-          0,
-          Number((target.credits_held - transferred).toFixed(2))
-        );
+        const teachingBonus = clampedMins >= 5 ? baseTeaching : 0;
+        const tutorPayout = Number((baseTeaching + teachingBonus).toFixed(2));
 
         const updatedSession: SessionRecord = {
           ...target,
           status: 'completed',
           actual_mins: clampedMins,
-          credits_transferred: transferred,
+          credits_transferred: tutorPayout,
+          base_credits_earned: baseTeaching,
+          bonus_credits_earned: teachingBonus,
         };
 
         setSessions((prev) =>
           prev.map((s) => (s.id === sessionId ? updatedSession : s))
         );
 
-        // Adjust current user's wallet based on role
+        const activeParts = getSessionParticipants(sessionId).filter(
+          (p) => p.status === 'joined'
+        );
+        const myPart = activeParts.find((p) => p.learner_id === currentUser.id);
+
+        setSessionParticipants((prev) =>
+          prev.map((sp) => {
+            if (sp.session_id !== sessionId || sp.status !== 'joined') return sp;
+            const debit = Math.min(sp.credits_held, learnerRate);
+            return {
+              ...sp,
+              status: 'completed',
+              credits_transferred: debit,
+            };
+          })
+        );
+
         setCurrentUser((prev) => {
           if (!prev) return prev;
           if (target.teacher_id === prev.id) {
             return {
               ...prev,
-              credits: Number((prev.credits + transferred).toFixed(2)),
+              credits: Number((prev.credits + tutorPayout).toFixed(2)),
             };
           }
-          if (target.learner_id === prev.id) {
+          if (myPart) {
+            const debit = Math.min(myPart.credits_held, learnerRate);
+            const refund = Math.max(
+              0,
+              Number((myPart.credits_held - debit).toFixed(2))
+            );
             return {
               ...prev,
               credits: Number((prev.credits + refund).toFixed(2)),
@@ -938,8 +1181,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
           return prev;
         });
 
-        // Update learning_logs if current user was learner
-        if (target.learner_id === currentUser.id) {
+        if (myPart) {
           const mentorSkill = mentors
             .find((m) => m.id === target.teacher_id)
             ?.skills.find((sk) => sk.skill_name === target.skill_name);
@@ -972,14 +1214,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         return true;
       }
 
-      const { data, error } = await supabase.rpc('complete_session', {
+      const { data, error } = await supabase.rpc('settle_session_credits', {
         p_session_id: sessionId,
         p_actual_mins: Math.max(1, Math.round(actualMins)),
       });
 
       if (error) {
         notifyError('ERR_SESSION_STATE', error, {
-          rpc: 'complete_session',
+          rpc: 'settle_session_credits',
           session_id: sessionId,
           user_id: currentUser.id,
         });
@@ -992,12 +1234,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
           ...data,
           credits_held: Number(data.credits_held),
           credits_transferred: Number(data.credits_transferred),
+          base_credits_earned: Number(data.base_credits_earned ?? 0),
+          bonus_credits_earned: Number(data.bonus_credits_earned ?? 0),
+          max_learners: Number(data.max_learners ?? 5),
         });
       }
       await loadSupabaseData(currentUser.id);
       return true;
     },
-    [currentUser, isDemoMode, loadSupabaseData, mentors, sessions]
+    [
+      currentUser,
+      getSessionParticipants,
+      isDemoMode,
+      loadSupabaseData,
+      mentors,
+      sessions,
+    ]
   );
 
   const cancelSessionByLearner = useCallback(
@@ -1007,14 +1259,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       if (!target) return false;
 
       if (isDemoMode || !supabase) {
-        setSessions((prev) =>
-          prev.map((s) =>
-            s.id === sessionId
+        const mySeat = getSessionParticipants(sessionId).find(
+          (p) => p.learner_id === currentUser.id && p.status === 'joined'
+        );
+        const refundAmt = mySeat ? mySeat.credits_held : target.credits_held;
+        const othersLeft = getSessionParticipants(sessionId).some(
+          (p) => p.learner_id !== currentUser.id && p.status === 'joined'
+        );
+
+        setSessionParticipants((prev) =>
+          prev.map((sp) =>
+            sp.session_id === sessionId && sp.learner_id === currentUser.id
               ? {
-                  ...s,
+                  ...sp,
                   status: 'cancelled',
                   termination_reason: 'Cancelled by learner',
                 }
+              : sp
+          )
+        );
+        setSessions((prev) =>
+          prev.map((s) =>
+            s.id === sessionId
+              ? othersLeft
+                ? {
+                    ...s,
+                    credits_held: Math.max(
+                      0,
+                      Number((s.credits_held - refundAmt).toFixed(2))
+                    ),
+                  }
+                : {
+                    ...s,
+                    status: 'cancelled',
+                    credits_held: 0,
+                    termination_reason: 'Cancelled by learner',
+                  }
               : s
           )
         );
@@ -1022,7 +1302,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
           prev
             ? {
                 ...prev,
-                credits: Number((prev.credits + target.credits_held).toFixed(2)),
+                credits: Number((prev.credits + refundAmt).toFixed(2)),
               }
             : prev
         );
@@ -1045,7 +1325,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       await triggerPushAlert({
         userId: target.teacher_id,
         title: `Session Cancelled: ${target.skill_name}`,
-        body: `${currentUser.name} cancelled the upcoming class.`,
+        body: `${currentUser.name} cancelled their seat for the upcoming class.`,
         url: '/?tab=schedule',
         type: 'booking',
       });
@@ -1053,32 +1333,78 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       await loadSupabaseData(currentUser.id);
       return true;
     },
-    [currentUser, isDemoMode, loadSupabaseData, sessions]
+    [
+      currentUser,
+      getSessionParticipants,
+      isDemoMode,
+      loadSupabaseData,
+      sessions,
+    ]
   );
 
   const removeLearnerFromClass = useCallback(
-    async (sessionId: string, reason: string, actualMins: number) => {
+    async (
+      sessionId: string,
+      reason: string,
+      actualMins: number,
+      learnerId?: string
+    ) => {
       if (!currentUser) return false;
       const target = sessions.find((s) => s.id === sessionId);
       if (!target) return false;
+      const targetLearnerId = learnerId || target.learner_id;
 
       if (isDemoMode || !supabase) {
         const effectiveMins =
           target.status === 'pending' ? 0 : Math.max(0, Math.round(actualMins));
+        const part = getSessionParticipants(sessionId).find(
+          (p) => p.learner_id === targetLearnerId && p.status === 'joined'
+        );
+        const held = part ? part.credits_held : target.credits_held;
         const transferred =
           effectiveMins > 0
-            ? Math.min(
-                target.credits_held,
-                Number((effectiveMins / 30).toFixed(2))
-              )
+            ? Math.min(held, Number((effectiveMins / 30).toFixed(2)))
             : 0;
-        const updatedSession: SessionRecord = {
-          ...target,
-          status: 'removed_by_teacher',
-          actual_mins: effectiveMins,
-          credits_transferred: transferred,
-          termination_reason: reason.trim(),
-        };
+        const remainingOthers = getSessionParticipants(sessionId).some(
+          (p) => p.learner_id !== targetLearnerId && p.status === 'joined'
+        );
+
+        setSessionParticipants((prev) =>
+          prev.map((sp) =>
+            sp.session_id === sessionId && sp.learner_id === targetLearnerId
+              ? {
+                  ...sp,
+                  status: 'removed_by_teacher',
+                  credits_transferred: transferred,
+                  termination_reason: reason.trim(),
+                }
+              : sp
+          )
+        );
+
+        const updatedSession: SessionRecord = remainingOthers
+          ? {
+              ...target,
+              credits_transferred: Number(
+                (target.credits_transferred + transferred).toFixed(2)
+              ),
+              base_credits_earned: Number(
+                (target.base_credits_earned + transferred).toFixed(2)
+              ),
+            }
+          : {
+              ...target,
+              status: 'removed_by_teacher',
+              actual_mins: effectiveMins,
+              credits_transferred: Number(
+                (target.credits_transferred + transferred).toFixed(2)
+              ),
+              base_credits_earned: Number(
+                (target.base_credits_earned + transferred).toFixed(2)
+              ),
+              termination_reason: reason.trim(),
+            };
+
         setSessions((prev) =>
           prev.map((s) => (s.id === sessionId ? updatedSession : s))
         );
@@ -1092,9 +1418,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
               : prev
           );
         }
-        setActiveClassroomSessionId(null);
-        if (effectiveMins > 0) {
-          setPendingFeedbackSession(updatedSession);
+        if (!remainingOthers) {
+          setActiveClassroomSessionId(null);
+          if (effectiveMins > 0) {
+            setPendingFeedbackSession(updatedSession);
+          }
         }
         return true;
       }
@@ -1103,6 +1431,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         p_session_id: sessionId,
         p_reason: reason,
         p_actual_mins: actualMins,
+        p_learner_id: targetLearnerId,
       });
 
       if (error) {
@@ -1115,25 +1444,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       }
 
       await triggerPushAlert({
-        userId: target.learner_id,
-        title: `Session Ended by Teacher`,
-        body: `${currentUser.name} closed "${target.skill_name}" (${reason}). Unused credits were refunded.`,
+        userId: targetLearnerId,
+        title: `Removed from Class`,
+        body: `${currentUser.name} ended your seat in "${target.skill_name}" (${reason}). Unused credits were refunded.`,
         url: '/?tab=schedule',
         type: 'booking',
       });
 
-      setActiveClassroomSessionId(null);
-      if (data && Number(data.actual_mins || 0) > 0) {
-        setPendingFeedbackSession({
-          ...data,
-          credits_held: Number(data.credits_held),
-          credits_transferred: Number(data.credits_transferred),
-        });
+      if (data && data.status === 'removed_by_teacher') {
+        setActiveClassroomSessionId(null);
+        if (Number(data.actual_mins || 0) > 0) {
+          setPendingFeedbackSession({
+            ...data,
+            credits_held: Number(data.credits_held),
+            credits_transferred: Number(data.credits_transferred),
+            base_credits_earned: Number(data.base_credits_earned ?? 0),
+            bonus_credits_earned: Number(data.bonus_credits_earned ?? 0),
+            max_learners: Number(data.max_learners ?? 5),
+          });
+        }
       }
       await loadSupabaseData(currentUser.id);
       return true;
     },
-    [currentUser, isDemoMode, loadSupabaseData, sessions]
+    [
+      currentUser,
+      getSessionParticipants,
+      isDemoMode,
+      loadSupabaseData,
+      sessions,
+    ]
   );
 
   const blockLearner = useCallback(
@@ -1156,11 +1496,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
           created_at: new Date().toISOString(),
         };
         setBlocks((prev) => [...prev, newBlock]);
+        setSessionParticipants((prev) =>
+          prev.map((sp) =>
+            sp.learner_id === payload.learnerId && sp.status === 'joined'
+              ? {
+                  ...sp,
+                  status: 'cancelled',
+                  termination_reason: `Blocked by teacher: ${payload.reasonCategory}`,
+                }
+              : sp
+          )
+        );
         setSessions((prev) =>
           prev.map((s) =>
             s.teacher_id === currentUser.id &&
             s.learner_id === payload.learnerId &&
-            (s.status === 'pending' || s.status === 'confirmed')
+            (s.status === 'pending' || s.status === 'confirmed') &&
+            !getSessionParticipants(s.id).some(
+              (p) => p.learner_id !== payload.learnerId && p.status === 'joined'
+            )
               ? {
                   ...s,
                   status: 'cancelled',
@@ -1170,7 +1524,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
               : s
           )
         );
-        setActiveClassroomSessionId(null);
         return true;
       }
 
@@ -1190,11 +1543,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         return false;
       }
 
-      setActiveClassroomSessionId(null);
       await loadSupabaseData(currentUser.id);
       return true;
     },
-    [currentUser, isDemoMode, loadSupabaseData]
+    [currentUser, getSessionParticipants, isDemoMode, loadSupabaseData]
   );
 
   const submitReview = useCallback(
@@ -1337,6 +1689,57 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     [currentUser, isBlockedPair, isDemoMode]
   );
 
+  const sendSessionChatMessage = useCallback(
+    async (sessionId: string, content: string) => {
+      if (!currentUser) return false;
+      const trimmed = content.trim();
+      if (!trimmed) return false;
+
+      if (isDemoMode || !supabase) {
+        const created: ChatMessage = {
+          id: `msg-grp-${Date.now()}`,
+          session_id: sessionId,
+          sender_id: currentUser.id,
+          receiver_id: null,
+          content: trimmed,
+          read_at: null,
+          created_at: new Date().toISOString(),
+        };
+        setMessages((prev) => [...prev, created]);
+        return true;
+      }
+
+      const { data, error } = await supabase
+        .from('messages')
+        .insert({
+          session_id: sessionId,
+          sender_id: currentUser.id,
+          receiver_id: null,
+          content: trimmed,
+        })
+        .select()
+        .single();
+
+      if (error) {
+        notifyError('ERR_TEACHER_BLOCKED', error, {
+          table: 'messages',
+          session_id: sessionId,
+          user_id: currentUser.id,
+        });
+        return false;
+      }
+
+      if (data) {
+        setMessages((prev) =>
+          prev.some((m) => m.id === data.id) ? prev : [...prev, data]
+        );
+      }
+
+      return true;
+    },
+    [currentUser, isDemoMode]
+  );
+
   const markThreadRead = useCallback(
     async (peerId: string) => {
       if (!currentUser) return;
@@ -1370,12 +1773,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   const getPeerProfile = useCallback(
     (userId: string): UserProfile | undefined => {
       if (currentUser && userId === currentUser.id) return currentUser;
-      return mentors.find((m) => m.id === userId);
+      return (
+        allUsers.find((u) => u.id === userId) ||
+        mentors.find((m) => m.id === userId)
+      );
     },
-    [currentUser, mentors]
+    [allUsers, currentUser, mentors]
   );
 
-  // Filter out mentors who permanently blocked the current user
   const visibleMentors = useMemo(() => {
     if (!currentUser) return mentors;
     return mentors.filter(
@@ -1412,6 +1817,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         mySkills,
         mentors: visibleMentors,
         sessions,
+        sessionParticipants,
         blocks,
         learningLogs,
         reviews,
@@ -1449,8 +1855,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         blockLearner,
         submitReview,
         sendMessage,
+        sendSessionChatMessage,
         markThreadRead,
         getPeerProfile,
+        getSessionParticipants,
         isBlockedPair,
       }}
     >

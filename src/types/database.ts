@@ -11,6 +11,12 @@ export type SessionStatus =
   | 'removed_by_teacher'
   | 'cancelled';
 
+export type ParticipantStatus =
+  | 'joined'
+  | 'completed'
+  | 'removed_by_teacher'
+  | 'cancelled';
+
 export type NavTab = 'discover' | 'schedule' | 'messages' | 'profile';
 
 export interface UserProfile {
@@ -37,6 +43,17 @@ export interface MentorWithSkills extends UserProfile {
   skills: UserSkill[];
 }
 
+export interface SessionParticipant {
+  id: string;
+  session_id: string;
+  learner_id: string;
+  credits_held: number;
+  credits_transferred: number;
+  status: ParticipantStatus;
+  termination_reason: string | null;
+  joined_at: string;
+}
+
 export interface SessionRecord {
   id: string;
   teacher_id: string;
@@ -47,6 +64,9 @@ export interface SessionRecord {
   actual_mins: number | null;
   credits_held: number;
   credits_transferred: number;
+  base_credits_earned: number;
+  bonus_credits_earned: number;
+  max_learners: number;
   meeting_url: string;
   status: SessionStatus;
   termination_reason: string | null;
@@ -89,7 +109,7 @@ export interface ChatMessage {
   id: string;
   session_id: string | null;
   sender_id: string;
-  receiver_id: string;
+  receiver_id: string | null;
   content: string;
   read_at: string | null;
   created_at: string;

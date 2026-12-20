@@ -31,6 +31,7 @@ export const MessagesView: React.FC = () => {
   const peerList = useMemo(() => {
     const ids = new Set<string>();
     messages.forEach((m) => {
+      if (!m.receiver_id) return;
       if (m.sender_id !== currentUser?.id) ids.add(m.sender_id);
       if (m.receiver_id !== currentUser?.id) ids.add(m.receiver_id);
     });
@@ -227,7 +228,7 @@ export const MessagesView: React.FC = () => {
                           className={`max-w-[82%] rounded-[18px] px-3.5 py-2.5 text-sm leading-relaxed ${
                             isMine
                               ? 'bg-white text-slate-950 font-medium shadow-md shadow-white/10'
-                              : 'liquid-glass-inner text-slate-100'
+                              : 'bg-slate-900/80 border border-white/10 text-slate-100'
                           }`}
                         >
                           <p className="whitespace-pre-wrap break-words">

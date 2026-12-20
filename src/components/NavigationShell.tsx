@@ -65,7 +65,7 @@ export const NavigationShell: React.FC<{ children: React.ReactNode }> = ({
                   Skill Share
                 </p>
                 <p className="text-[11px] font-mono text-slate-300/75 mt-1 uppercase tracking-wider">
-                  {isDemoMode ? 'Preview Mode' : 'Time Exchange'}
+                  {isDemoMode ? 'Preview Mode' : 'Time Sharing'}
                 </p>
               </div>
             </div>

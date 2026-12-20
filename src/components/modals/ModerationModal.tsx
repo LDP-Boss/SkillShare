@@ -11,6 +11,7 @@ interface ModerationModalProps {
   session: SessionRecord | null;
   mode: ModerationActionMode;
   elapsedMins?: number;
+  targetLearnerId?: string;
   onClose: () => void;
 }
 
@@ -32,9 +33,15 @@ export const ModerationModal: React.FC<ModerationModalProps> = ({
   session,
   mode,
   elapsedMins = 0,
+  targetLearnerId,
   onClose,
 }) => {
-  const { removeLearnerFromClass, blockLearner, getPeerProfile } = useApp();
+  const {
+    removeLearnerFromClass,
+    blockLearner,
+    getPeerProfile,
+    getSessionParticipants,
+  } = useApp();
   const [selectedReason, setSelectedReason] = useState(
     mode === 'remove' ? REMOVE_REASONS[0] : BLOCK_CATEGORIES[0]
   );
@@ -43,15 +50,20 @@ export const ModerationModal: React.FC<ModerationModalProps> = ({
 
   if (!session) return null;
 
-  const learner = getPeerProfile(session.learner_id);
+  const resolvedLearnerId = targetLearnerId || session.learner_id;
+  const learner = getPeerProfile(resolvedLearnerId);
+  const participants = getSessionParticipants(session.id);
+  const seat = participants.find((p) => p.learner_id === resolvedLearnerId);
+  const seatCreditsHeld = seat?.credits_held ?? session.credits_held;
+
   const taughtMins = session.status === 'pending' ? 0 : Math.max(0, elapsedMins);
   const settledCredits =
     taughtMins > 0
-      ? Math.min(session.credits_held, Number((taughtMins / 30).toFixed(2)))
+      ? Math.min(seatCreditsHeld, Number((taughtMins / 30).toFixed(2)))
       : 0;
   const refundedCredits = Math.max(
     0,
-    Number((session.credits_held - settledCredits).toFixed(2))
+    Number((seatCreditsHeld - settledCredits).toFixed(2))
   );
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -65,13 +77,14 @@ export const ModerationModal: React.FC<ModerationModalProps> = ({
       const ok = await removeLearnerFromClass(
         session.id,
         fullReason,
-        taughtMins
+        taughtMins,
+        resolvedLearnerId
       );
       setSubmitting(false);
       if (ok) onClose();
     } else {
       const ok = await blockLearner({
-        learnerId: session.learner_id,
+        learnerId: resolvedLearnerId,
         sessionId: session.id,
         reasonCategory: selectedReason,
         reasonDetails: details.trim() || selectedReason,
@@ -108,8 +121,8 @@ export const ModerationModal: React.FC<ModerationModalProps> = ({
               <>
                 <p className="font-semibold">Proportional Settlement</p>
                 <p className="text-rose-200/85 tabular-nums">
-                  Taught: <strong>{taughtMins}m</strong> ({settledCredits.toFixed(2)} cr to you).
-                  Remaining <strong>{refundedCredits.toFixed(2)} cr</strong> auto-refunded to learner.
+                  Taught: <strong>{taughtMins}m</strong> ({settledCredits.toFixed(2)} cr settled from seat).
+                  Remaining <strong>{refundedCredits.toFixed(2)} cr</strong> auto-refunded to learner without interrupting other participants.
                 </p>
               </>
             ) : (
