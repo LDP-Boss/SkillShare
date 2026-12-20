@@ -48,11 +48,11 @@ interface ErrorDescriptor {
 
 const ERROR_REGISTRY: Record<AppErrorCode, ErrorDescriptor> = {
   ERR_CREDIT_ESCROW: {
-    title: 'Credit Escrow Failed',
+    title: 'Not Enough Credits',
     humanMessage:
-      'Your wallet does not have enough available credits to hold this session in escrow.',
+      'Your wallet does not have enough available credits to reserve this class.',
     actionHint:
-      'Lower the requested duration or teach a session to earn more credits (30 mins = 1.0 credit).',
+      'Pick a shorter class duration or teach a class to earn more credits (30 mins = 1.0 credit).',
     defaultSeverity: 'blocking',
   },
   ERR_TEACHER_BLOCKED: {
@@ -63,31 +63,31 @@ const ERROR_REGISTRY: Record<AppErrorCode, ErrorDescriptor> = {
     defaultSeverity: 'blocking',
   },
   ERR_SESSION_STATE: {
-    title: 'Session Action Unavailable',
+    title: 'Class Action Unavailable',
     humanMessage:
-      'This class cannot transition to the requested state because it was already updated or closed.',
-    actionHint: 'Refresh your Schedule view to see the latest session status.',
+      'This class was already updated, cancelled, or completed.',
+    actionHint: 'Refresh your Schedule view to see the latest status.',
     defaultSeverity: 'blocking',
   },
   ERR_PUSH_PERMISSION: {
-    title: 'Push Notifications Disabled',
+    title: 'Notifications Not Enabled',
     humanMessage:
-      'Browser push permission was denied or VAPID keys are not configured for this device.',
+      'Notifications could not be turned on for this browser or device.',
     actionHint:
-      'Enable notifications in your browser/OS site settings to receive 15-minute class reminders.',
+      'Allow notifications in your browser settings or install the app to your Home Screen first.',
     defaultSeverity: 'toast',
   },
   ERR_REALTIME_DROP: {
-    title: 'Realtime Connection Interrupted',
+    title: 'Live Connection Interrupted',
     humanMessage:
-      'Live WebSocket updates dropped temporarily. Messages may take a moment to sync.',
+      'Live updates dropped temporarily. Messages may take a moment to appear.',
     actionHint: 'Check your network connection; Skill Share will reconnect automatically.',
     defaultSeverity: 'toast',
   },
   ERR_AUTH: {
-    title: 'Authentication Error',
+    title: 'Sign-In Error',
     humanMessage: 'We could not verify your sign-in session.',
-    actionHint: 'Request a fresh Magic Link or sign in again with Google.',
+    actionHint: 'Request a fresh verification email or sign in again with Google.',
     defaultSeverity: 'blocking',
   },
   ERR_VALIDATION: {
@@ -225,5 +225,34 @@ export function notifyError(
   };
 
   listeners.forEach((listener) => listener(payload));
+  return payload;
+}
+
+export interface SuccessToastPayload {
+  id: string;
+  title: string;
+  message: string;
+}
+
+type SuccessListener = (toast: SuccessToastPayload) => void;
+const successListeners = new Set<SuccessListener>();
+
+export function subscribeToSuccessToasts(listener: SuccessListener): () => void {
+  successListeners.add(listener);
+  return () => {
+    successListeners.delete(listener);
+  };
+}
+
+export function notifySuccess(
+  title: string,
+  message = ''
+): SuccessToastPayload {
+  const payload: SuccessToastPayload = {
+    id: `ok-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    title,
+    message,
+  };
+  successListeners.forEach((listener) => listener(payload));
   return payload;
 }

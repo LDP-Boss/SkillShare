@@ -1291,6 +1291,143 @@ BEGIN
 END;
 $$;
 
+-- 4F-2. Unified Cancel Class + Safe Refund RPC (Teacher or Learner, Pending or Confirmed)
+CREATE OR REPLACE FUNCTION public.cancel_session_with_refund(p_session_id UUID)
+RETURNS public.sessions
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid UUID := (select auth.uid());
+  v_session public.sessions;
+  v_part public.session_participants;
+  v_seat RECORD;
+  v_refund NUMERIC(10, 2) := 0.00;
+  v_refunded_any BOOLEAN := FALSE;
+  v_remaining_active INTEGER := 0;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'ERR_SESSION_STATE: Authentication required' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT * INTO v_session
+  FROM public.sessions
+  WHERE id = p_session_id
+  FOR UPDATE;
+
+  IF v_session IS NULL THEN
+    RAISE EXCEPTION 'ERR_SESSION_STATE: Session not found' USING ERRCODE = 'P0001';
+  END IF;
+
+  IF v_session.status NOT IN ('pending', 'confirmed') THEN
+    RAISE EXCEPTION 'ERR_SESSION_STATE: Only pending or confirmed classes can be cancelled'
+      USING ERRCODE = 'P0001';
+  END IF;
+
+  PERFORM set_config('app.allow_system_user_update', 'true', true);
+
+  IF v_session.teacher_id = v_uid THEN
+    -- Teacher cancels the entire session: refund every active learner seat
+    FOR v_seat IN
+      SELECT * FROM public.session_participants
+      WHERE session_id = p_session_id
+        AND status = 'joined'
+      FOR UPDATE
+    LOOP
+      v_refunded_any := TRUE;
+      IF v_seat.credits_held > 0 THEN
+        UPDATE public.users
+        SET credits = ROUND((credits + v_seat.credits_held)::numeric, 2),
+            updated_at = NOW()
+        WHERE id = v_seat.learner_id;
+      END IF;
+
+      UPDATE public.session_participants
+      SET status = 'cancelled',
+          credits_held = 0.00,
+          credits_transferred = 0.00,
+          termination_reason = 'Cancelled by teacher'
+      WHERE id = v_seat.id;
+    END LOOP;
+
+    -- Fallback for legacy sessions without session_participants rows
+    IF NOT v_refunded_any AND v_session.credits_held > 0 THEN
+      UPDATE public.users
+      SET credits = ROUND((credits + v_session.credits_held)::numeric, 2),
+          updated_at = NOW()
+      WHERE id = v_session.learner_id;
+    END IF;
+
+    UPDATE public.sessions
+    SET status = 'cancelled',
+        credits_held = 0.00,
+        credits_transferred = 0.00,
+        termination_reason = 'Cancelled by teacher',
+        updated_at = NOW()
+    WHERE id = p_session_id
+    RETURNING * INTO v_session;
+
+    RETURN v_session;
+  END IF;
+
+  -- Learner cancels their seat (or legacy 1-on-1 session)
+  SELECT * INTO v_part
+  FROM public.session_participants
+  WHERE session_id = p_session_id
+    AND learner_id = v_uid
+    AND status = 'joined'
+  FOR UPDATE;
+
+  IF v_part IS NULL AND v_session.learner_id <> v_uid THEN
+    RAISE EXCEPTION 'ERR_SESSION_STATE: Only the teacher or an enrolled learner can cancel this class'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF v_part IS NOT NULL THEN
+    v_refund := v_part.credits_held;
+    UPDATE public.session_participants
+    SET status = 'cancelled',
+        credits_held = 0.00,
+        credits_transferred = 0.00,
+        termination_reason = 'Cancelled by learner'
+    WHERE id = v_part.id;
+  ELSE
+    v_refund := v_session.credits_held;
+  END IF;
+
+  IF v_refund > 0 THEN
+    UPDATE public.users
+    SET credits = ROUND((credits + v_refund)::numeric, 2),
+        updated_at = NOW()
+    WHERE id = v_uid;
+  END IF;
+
+  SELECT COUNT(*)::integer INTO v_remaining_active
+  FROM public.session_participants
+  WHERE session_id = p_session_id AND status = 'joined';
+
+  IF v_remaining_active = 0 THEN
+    UPDATE public.sessions
+    SET status = 'cancelled',
+        credits_held = 0.00,
+        credits_transferred = 0.00,
+        termination_reason = 'Cancelled by learner',
+        updated_at = NOW()
+    WHERE id = p_session_id
+    RETURNING * INTO v_session;
+  ELSE
+    UPDATE public.sessions
+    SET credits_held = GREATEST(0.00, ROUND((credits_held - v_refund)::numeric, 2)),
+        updated_at = NOW()
+    WHERE id = p_session_id
+    RETURNING * INTO v_session;
+  END IF;
+
+  RETURN v_session;
+END;
+$$;
+
 -- 4G. Permanent Block + Auto-Cancel Learner Seats/Pending Sessions with Full Refund
 CREATE OR REPLACE FUNCTION public.block_learner(
   p_blocked_learner_id UUID,
@@ -1436,4 +1573,5 @@ GRANT EXECUTE ON FUNCTION public.settle_session_credits(UUID, INTEGER) TO authen
 GRANT EXECUTE ON FUNCTION public.complete_session(UUID, INTEGER) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.remove_learner_from_class(UUID, TEXT, INTEGER, UUID) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.cancel_session_by_learner(UUID) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.cancel_session_with_refund(UUID) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.block_learner(UUID, UUID, TEXT, TEXT) TO authenticated;

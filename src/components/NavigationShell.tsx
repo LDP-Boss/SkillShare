@@ -11,6 +11,7 @@ import {
 import { useApp } from '../context/AppContext';
 import type { NavTab } from '../types/database';
 import { RollingCounter } from './ui/RollingCounter';
+import { Avatar } from './ui/Avatar';
 import { Footer } from './Footer';
 
 const NAV_ITEMS: Array<{
@@ -165,15 +166,23 @@ export const NavigationShell: React.FC<{ children: React.ReactNode }> = ({
                 </motion.button>
               )}
 
-              {/* Top Credit-Wallet Pill */}
+              {/* Top Profile & Credit-Wallet Pill */}
               <motion.button
                 whileTap={{ scale: 0.97 }}
                 type="button"
                 onClick={() => setActiveTab('profile')}
-                className="liquid-glass-pill pointer-events-auto min-h-[44px] px-4 flex items-center gap-2 cursor-pointer"
+                className="liquid-glass-pill pointer-events-auto min-h-[44px] pl-1.5 pr-4 flex items-center gap-2.5 cursor-pointer"
                 title="Open Profile & Credit Wallet"
               >
-                <Wallet className="h-4 w-4 text-cyan-300" />
+                {currentUser ? (
+                  <Avatar
+                    name={currentUser.name}
+                    avatarUrl={currentUser.avatar_url}
+                    size="sm"
+                  />
+                ) : (
+                  <Wallet className="h-4 w-4 text-cyan-300 ml-2" />
+                )}
                 <RollingCounter
                   value={currentUser?.credits ?? 0}
                   className="text-sm font-semibold text-white"

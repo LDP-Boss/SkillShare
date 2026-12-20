@@ -17,8 +17,12 @@ import {
   DEMO_REVIEWS,
   DEMO_SESSIONS,
 } from '../lib/demoData';
-import { notifyError } from '../lib/errors';
-import { subscribeToWebPush, triggerPushAlert } from '../lib/push';
+import { notifyError, notifySuccess } from '../lib/errors';
+import {
+  subscribeToWebPush,
+  triggerPushAlert,
+  type PushSubscribeResult,
+} from '../lib/push';
 import {
   buildRecommendedNextSteps,
   type NextStepRecommendation,
@@ -69,6 +73,7 @@ interface AppContextValue {
   pendingFeedbackSession: SessionRecord | null;
   dismissFeedbackPrompt: () => void;
   pushEnabled: boolean;
+  pushStatusNote: string | null;
   // Auth & Onboarding
   signInWithGoogle: () => Promise<void>;
   signInWithMagicLink: (email: string) => Promise<boolean>;
@@ -103,14 +108,15 @@ interface AppContextValue {
     bio: string,
     avatarUrl?: string | null
   ) => Promise<boolean>;
+  updateAvatarUrl: (avatarUrl: string | null) => Promise<boolean>;
   addTeachableSkill: (payload: {
     skillName: string;
     category: string;
     experienceLevel: ExperienceLevel;
   }) => Promise<boolean>;
   removeTeachableSkill: (skillId: string) => Promise<void>;
-  enablePushNotifications: () => Promise<boolean>;
-  // Session Lifecycle, Group Seats & Credit Escrow
+  enablePushNotifications: () => Promise<PushSubscribeResult>;
+  // Session Lifecycle, Group Seats & Reserved Credits
   bookSession: (payload: {
     teacherId: string;
     skillName: string;
@@ -123,6 +129,7 @@ interface AppContextValue {
   confirmSession: (sessionId: string, meetingUrl?: string) => Promise<boolean>;
   startLiveClass: (sessionId: string) => Promise<void>;
   completeSession: (sessionId: string, actualMins: number) => Promise<boolean>;
+  cancelSessionWithRefund: (sessionId: string) => Promise<boolean>;
   cancelSessionByLearner: (sessionId: string) => Promise<boolean>;
   removeLearnerFromClass: (
     sessionId: string,
@@ -190,10 +197,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   >(null);
   const [pendingFeedbackSession, setPendingFeedbackSession] =
     useState<SessionRecord | null>(null);
-  const [pushEnabled, setPushEnabled] = useState(
-    typeof Notification !== 'undefined' && Notification.permission === 'granted'
-  );
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushStatusNote, setPushStatusNote] = useState<string | null>(null);
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
+
+  useEffect(() => {
+    if (
+      typeof window === 'undefined' ||
+      !('serviceWorker' in navigator) ||
+      !('PushManager' in window)
+    ) {
+      return;
+    }
+    navigator.serviceWorker
+      .getRegistration()
+      .then((reg) => reg?.pushManager?.getSubscription())
+      .then((sub) => {
+        if (sub && Notification.permission === 'granted') {
+          setPushEnabled(true);
+        }
+      })
+      .catch(() => {
+        // Ignore silent check failure
+      });
+  }, []);
 
   const loadSupabaseData = useCallback(async (userId: string) => {
     if (!supabase) return;
@@ -717,7 +744,58 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
             }
           : prev
       );
+      notifySuccess('Profile Saved', 'Your public mentor profile is updated.');
       return true;
+    },
+    [currentUser, isDemoMode]
+  );
+
+  const updateAvatarUrl = useCallback(
+    async (avatarUrl: string | null) => {
+      if (!currentUser) return false;
+      const previousAvatar = currentUser.avatar_url;
+      setCurrentUser((prev) =>
+        prev ? { ...prev, avatar_url: avatarUrl } : prev
+      );
+
+      if (isDemoMode || !supabase) {
+        notifySuccess(
+          'Profile Picture Updated',
+          avatarUrl ? 'Your new DP is live.' : 'Using letter initials.'
+        );
+        return true;
+      }
+
+      try {
+        const { error } = await supabase
+          .from('users')
+          .update({ avatar_url: avatarUrl })
+          .eq('id', currentUser.id);
+
+        if (error) {
+          throw error;
+        }
+
+        setAllUsers((prev) =>
+          prev.map((u) =>
+            u.id === currentUser.id ? { ...u, avatar_url: avatarUrl } : u
+          )
+        );
+        notifySuccess(
+          'Profile Picture Updated',
+          avatarUrl ? 'Saved to your profile.' : 'Using letter initials.'
+        );
+        return true;
+      } catch (err) {
+        setCurrentUser((prev) =>
+          prev ? { ...prev, avatar_url: previousAvatar } : prev
+        );
+        notifyError('ERR_UNKNOWN', err, {
+          table: 'users',
+          user_id: currentUser.id,
+        });
+        return false;
+      }
     },
     [currentUser, isDemoMode]
   );
@@ -788,11 +866,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 
   const enablePushNotifications = useCallback(async () => {
-    if (!currentUser) return false;
-    const ok = await subscribeToWebPush(currentUser.id);
-    setPushEnabled(ok);
-    return ok;
-  }, [currentUser]);
+    if (!currentUser) {
+      return {
+        ok: false,
+        status: 'error',
+        message: 'Sign in to enable class reminder alerts.',
+      } satisfies PushSubscribeResult;
+    }
+    if (isDemoMode) {
+      const demoResult: PushSubscribeResult = {
+        ok: true,
+        status: 'enabled',
+        message: 'Preview alerts enabled for this demo session.',
+      };
+      setPushEnabled(true);
+      setPushStatusNote(demoResult.message);
+      notifySuccess('Notifications Enabled', demoResult.message);
+      return demoResult;
+    }
+    const result = await subscribeToWebPush(currentUser.id);
+    setPushEnabled(result.ok);
+    setPushStatusNote(result.message);
+    return result;
+  }, [currentUser, isDemoMode]);
 
   const isBlockedPair = useCallback(
     (userId: string) =>
@@ -1252,88 +1348,152 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     ]
   );
 
-  const cancelSessionByLearner = useCallback(
+  const cancelSessionWithRefund = useCallback(
     async (sessionId: string) => {
       if (!currentUser) return false;
       const target = sessions.find((s) => s.id === sessionId);
       if (!target) return false;
+      const isTeacher = target.teacher_id === currentUser.id;
 
       if (isDemoMode || !supabase) {
-        const mySeat = getSessionParticipants(sessionId).find(
-          (p) => p.learner_id === currentUser.id && p.status === 'joined'
-        );
-        const refundAmt = mySeat ? mySeat.credits_held : target.credits_held;
-        const othersLeft = getSessionParticipants(sessionId).some(
-          (p) => p.learner_id !== currentUser.id && p.status === 'joined'
-        );
-
-        setSessionParticipants((prev) =>
-          prev.map((sp) =>
-            sp.session_id === sessionId && sp.learner_id === currentUser.id
-              ? {
-                  ...sp,
-                  status: 'cancelled',
-                  termination_reason: 'Cancelled by learner',
-                }
-              : sp
-          )
-        );
-        setSessions((prev) =>
-          prev.map((s) =>
-            s.id === sessionId
-              ? othersLeft
+        if (isTeacher) {
+          setSessionParticipants((prev) =>
+            prev.map((sp) =>
+              sp.session_id === sessionId && sp.status === 'joined'
+                ? {
+                    ...sp,
+                    status: 'cancelled',
+                    credits_held: 0,
+                    termination_reason: 'Cancelled by teacher',
+                  }
+                : sp
+            )
+          );
+          setSessions((prev) =>
+            prev.map((s) =>
+              s.id === sessionId
                 ? {
                     ...s,
-                    credits_held: Math.max(
-                      0,
-                      Number((s.credits_held - refundAmt).toFixed(2))
-                    ),
+                    status: 'cancelled',
+                    credits_held: 0,
+                    credits_transferred: 0,
+                    termination_reason: 'Cancelled by teacher',
                   }
-                : {
-                    ...s,
+                : s
+            )
+          );
+        } else {
+          const mySeat = getSessionParticipants(sessionId).find(
+            (p) => p.learner_id === currentUser.id && p.status === 'joined'
+          );
+          const refundAmt = mySeat ? mySeat.credits_held : target.credits_held;
+          const othersLeft = getSessionParticipants(sessionId).some(
+            (p) => p.learner_id !== currentUser.id && p.status === 'joined'
+          );
+
+          setSessionParticipants((prev) =>
+            prev.map((sp) =>
+              sp.session_id === sessionId && sp.learner_id === currentUser.id
+                ? {
+                    ...sp,
                     status: 'cancelled',
                     credits_held: 0,
                     termination_reason: 'Cancelled by learner',
                   }
-              : s
-          )
-        );
-        setCurrentUser((prev) =>
-          prev
-            ? {
-                ...prev,
-                credits: Number((prev.credits + refundAmt).toFixed(2)),
-              }
-            : prev
+                : sp
+            )
+          );
+          setSessions((prev) =>
+            prev.map((s) =>
+              s.id === sessionId
+                ? othersLeft
+                  ? {
+                      ...s,
+                      credits_held: Math.max(
+                        0,
+                        Number((s.credits_held - refundAmt).toFixed(2))
+                      ),
+                    }
+                  : {
+                      ...s,
+                      status: 'cancelled',
+                      credits_held: 0,
+                      termination_reason: 'Cancelled by learner',
+                    }
+                : s
+            )
+          );
+          setCurrentUser((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  credits: Number((prev.credits + refundAmt).toFixed(2)),
+                }
+              : prev
+          );
+        }
+
+        if (activeClassroomSessionId === sessionId) {
+          setActiveClassroomSessionId(null);
+        }
+        notifySuccess(
+          'Class Cancelled',
+          'Reserved Credits have been refunded.'
         );
         return true;
       }
 
-      const { error } = await supabase.rpc('cancel_session_by_learner', {
+      const { error } = await supabase.rpc('cancel_session_with_refund', {
         p_session_id: sessionId,
       });
 
       if (error) {
         notifyError('ERR_SESSION_STATE', error, {
-          rpc: 'cancel_session_by_learner',
+          rpc: 'cancel_session_with_refund',
           session_id: sessionId,
           user_id: currentUser.id,
         });
         return false;
       }
 
-      await triggerPushAlert({
-        userId: target.teacher_id,
-        title: `Session Cancelled: ${target.skill_name}`,
-        body: `${currentUser.name} cancelled their seat for the upcoming class.`,
-        url: '/?tab=schedule',
-        type: 'booking',
-      });
+      if (activeClassroomSessionId === sessionId) {
+        setActiveClassroomSessionId(null);
+      }
+
+      if (isTeacher) {
+        const recipients = getSessionParticipants(sessionId).filter(
+          (p) => p.status === 'joined'
+        );
+        await Promise.all(
+          recipients.map((seat) =>
+            triggerPushAlert({
+              userId: seat.learner_id,
+              title: `Class Cancelled: ${target.skill_name}`,
+              body: `${currentUser.name} cancelled this class and your Reserved Credits were refunded.`,
+              url: '/?tab=schedule',
+              type: 'booking',
+            })
+          )
+        );
+      } else {
+        await triggerPushAlert({
+          userId: target.teacher_id,
+          title: `Class Cancelled: ${target.skill_name}`,
+          body: `${currentUser.name} cancelled their seat for the upcoming class.`,
+          url: '/?tab=schedule',
+          type: 'booking',
+        });
+      }
 
       await loadSupabaseData(currentUser.id);
+      notifySuccess(
+        'Class Cancelled',
+        'Reserved Credits have been refunded.'
+      );
       return true;
     },
     [
+      activeClassroomSessionId,
       currentUser,
       getSessionParticipants,
       isDemoMode,
@@ -1341,6 +1501,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       sessions,
     ]
   );
+
+  const cancelSessionByLearner = cancelSessionWithRefund;
 
   const removeLearnerFromClass = useCallback(
     async (
@@ -1832,6 +1994,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         pendingFeedbackSession,
         dismissFeedbackPrompt,
         pushEnabled,
+        pushStatusNote,
         signInWithGoogle,
         signInWithMagicLink,
         signInWithPassword,
@@ -1843,6 +2006,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         signOut,
         completeOnboarding,
         updateProfileBio,
+        updateAvatarUrl,
         addTeachableSkill,
         removeTeachableSkill,
         enablePushNotifications,
@@ -1850,6 +2014,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         confirmSession,
         startLiveClass,
         completeSession,
+        cancelSessionWithRefund,
         cancelSessionByLearner,
         removeLearnerFromClass,
         blockLearner,

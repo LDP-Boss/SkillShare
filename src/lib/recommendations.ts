@@ -18,7 +18,7 @@ export const SKILL_CATEGORIES = [
 
 export const NEXT_STEP_GRAPH: Record<string, string[]> = {
   // Specific skill -> next-level sub-skills
-  'React & TypeScript': ['Next.js Performance', 'Motion & UI Physics', 'Supabase RLS Architecture'],
+  'React & TypeScript': ['Next.js Performance', 'Motion & UI Physics', 'Supabase Database & Auth'],
   'JavaScript Fundamentals': ['React & TypeScript', 'Node.js APIs', 'Testing with Vitest'],
   'Python Scripting': ['FastAPI Microservices', 'Data Visualization', 'Prompt Engineering & RAG'],
   'UI/UX Design': ['Design Systems & Tokens', 'Figma Auto-Layout', 'Micro-Interactions'],
@@ -29,7 +29,7 @@ export const NEXT_STEP_GRAPH: Record<string, string[]> = {
   'Music Production': ['Vocal Mixing', 'Synth Sound Design', 'Mastering Essentials'],
   'Public Speaking': ['Executive Storytelling', 'Technical Demos', 'Interview Framing'],
   // Category fallbacks
-  'Code & Engineering': ['Supabase RLS Architecture', 'Motion & UI Physics', 'System Design'],
+  'Code & Engineering': ['Supabase Database & Auth', 'Motion & UI Physics', 'System Design'],
   'Design & Product': ['Design Systems & Tokens', 'Micro-Interactions', 'Product Discovery'],
   'Languages': ['Conversational Fluency', 'Pronunciation Coaching', 'Idioms & Culture'],
   'Music & Audio': ['Music Theory', 'Arrangement & Mixing', 'Ear Training'],

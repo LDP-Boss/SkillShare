@@ -119,9 +119,9 @@ export const ModerationModal: React.FC<ModerationModalProps> = ({
           <div className="space-y-1">
             {mode === 'remove' ? (
               <>
-                <p className="font-semibold">Proportional Settlement</p>
+                <p className="font-semibold">Fair Minute-by-Minute Pay</p>
                 <p className="text-rose-200/85 tabular-nums">
-                  Taught: <strong>{taughtMins}m</strong> ({settledCredits.toFixed(2)} cr settled from seat).
+                  Taught: <strong>{taughtMins}m</strong> ({settledCredits.toFixed(2)} cr paid from seat).
                   Remaining <strong>{refundedCredits.toFixed(2)} cr</strong> auto-refunded to learner without interrupting other participants.
                 </p>
               </>

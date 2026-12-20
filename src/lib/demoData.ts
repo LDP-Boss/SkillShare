@@ -43,7 +43,7 @@ export const DEMO_MENTORS: MentorWithSkills[] = [
       {
         id: 'sk-2',
         user_id: '00000000-0000-4000-8000-000000000101',
-        skill_name: 'Supabase RLS Architecture',
+        skill_name: 'Supabase Database & Auth',
         category: 'Code & Engineering',
         experience_level: 'Advanced',
       },

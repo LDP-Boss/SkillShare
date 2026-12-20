@@ -209,7 +209,7 @@ export const AuthOnboarding: React.FC = () => {
                     1 min precision
                   </p>
                   <p className="text-[11px] text-slate-300/75">
-                    Unused escrow refunded
+                    Unused credits refunded
                   </p>
                 </div>
               </div>

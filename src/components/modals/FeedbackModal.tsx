@@ -60,8 +60,8 @@ export const FeedbackModal: React.FC = () => {
     <ResponsiveSheet
       open={Boolean(pendingFeedbackSession)}
       onClose={dismissFeedbackPrompt}
-      title="Rate Your Session"
-      subtitle={`${pendingFeedbackSession.skill_name} with ${peer?.name || 'Peer'} (${pendingFeedbackSession.actual_mins ?? pendingFeedbackSession.estimated_mins}m settled)`}
+      title="Rate Your Class"
+      subtitle={`${pendingFeedbackSession.skill_name} with ${peer?.name || 'Peer'} (${pendingFeedbackSession.actual_mins ?? pendingFeedbackSession.estimated_mins}m completed)`}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="flex flex-col items-start py-1">

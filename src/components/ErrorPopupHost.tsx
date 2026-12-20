@@ -4,6 +4,7 @@ import {
   AlertCircle,
   Bug,
   Check,
+  CheckCircle2,
   ChevronDown,
   Copy,
   X,
@@ -11,7 +12,9 @@ import {
 import { useErrorState } from '../context/ErrorContext';
 import {
   isDebugDrawerVisible,
+  subscribeToSuccessToasts,
   type StandardizedAppError,
+  type SuccessToastPayload,
 } from '../lib/errors';
 
 const DebugInfoDrawer: React.FC<{ error: StandardizedAppError }> = ({
@@ -104,7 +107,17 @@ const DebugInfoDrawer: React.FC<{ error: StandardizedAppError }> = ({
 export const ErrorPopupHost: React.FC = () => {
   const { toasts, blockingError, dismissToast, dismissBlockingError } =
     useErrorState();
+  const [successToasts, setSuccessToasts] = useState<SuccessToastPayload[]>([]);
   const prefersReducedMotion = useReducedMotion();
+
+  useEffect(() => {
+    return subscribeToSuccessToasts((toast) => {
+      setSuccessToasts((prev) => [...prev.slice(-2), toast]);
+      setTimeout(() => {
+        setSuccessToasts((prev) => prev.filter((item) => item.id !== toast.id));
+      }, 4500);
+    });
+  }, []);
 
   useEffect(() => {
     if (!blockingError) return;
@@ -130,6 +143,60 @@ export const ErrorPopupHost: React.FC = () => {
 
   return (
     <>
+      {/* Smoked Glass Confirmation Toasts */}
+      <div
+        className="fixed top-0 right-0 left-0 md:left-auto md:w-[400px] z-[75] p-3 pt-safe pointer-events-none flex flex-col gap-2"
+        aria-live="polite"
+      >
+        <AnimatePresence initial={false}>
+          {successToasts.map((toast) => (
+            <motion.div
+              key={toast.id}
+              initial={
+                prefersReducedMotion
+                  ? { opacity: 0 }
+                  : { opacity: 0, y: -14, scale: 0.96 }
+              }
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={
+                prefersReducedMotion
+                  ? { opacity: 0 }
+                  : { opacity: 0, y: -12, scale: 0.96 }
+              }
+              transition={{ type: 'spring', stiffness: 400, damping: 28 }}
+              role="status"
+              className="liquid-glass pointer-events-auto rounded-2xl border border-emerald-400/35 bg-emerald-950/75 p-3.5 text-slate-100 shadow-lg shadow-black/40"
+            >
+              <div className="flex items-start gap-2.5">
+                <CheckCircle2 className="h-5 w-5 text-emerald-300 shrink-0 mt-0.5" />
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-semibold text-white">
+                    {toast.title}
+                  </p>
+                  {toast.message && (
+                    <p className="text-xs text-emerald-100/85 mt-0.5">
+                      {toast.message}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSuccessToasts((prev) =>
+                      prev.filter((item) => item.id !== toast.id)
+                    )
+                  }
+                  aria-label="Dismiss notification"
+                  className="min-h-[36px] min-w-[36px] -my-1 -mr-1 flex items-center justify-center rounded-xl text-emerald-200 hover:text-white cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </motion.div>
+          ))}
+        </AnimatePresence>
+      </div>
+
       {/* Crimson-Tinted Liquid Glass Toasts (Transient Errors) */}
       <div
         className="fixed top-0 right-0 left-0 md:left-auto md:w-[420px] z-[70] p-3 pt-safe pointer-events-none flex flex-col gap-2"

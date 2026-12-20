@@ -121,7 +121,7 @@ export const DiscoverView: React.FC = () => {
           </h1>
           <p className="text-sm text-slate-300/80 max-w-xl">
             Book flexible 1-on-1 or small-group sessions from 10 to 180 minutes.
-            Credits are held in escrow and settled only for minutes taught.
+            Credits are reserved at booking and paid only for minutes taught.
           </p>
         </div>
 

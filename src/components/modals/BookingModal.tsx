@@ -70,7 +70,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       open={Boolean(mentor)}
       onClose={onClose}
       title="Book Skill Sharing Class"
-      subtitle="Credits are held in escrow and settled by actual minutes taught."
+      subtitle="Credits are reserved at booking and paid only for minutes taught."
     >
       {mentor && (
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -116,7 +116,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 Flexible Duration: {estimatedMins} mins
               </label>
               <span className="text-xs font-semibold text-amber-200 tabular-nums">
-                {escrowCredits.toFixed(2)} cr escrow
+                {escrowCredits.toFixed(2)} cr reserved
               </span>
             </div>
 
@@ -223,7 +223,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               Available: {(currentUser?.credits ?? 0).toFixed(2)} cr
             </span>
             <span className="font-semibold">
-              Escrow Hold: {escrowCredits.toFixed(2)} cr
+              Reserved Credits: {escrowCredits.toFixed(2)} cr
             </span>
           </div>
 
@@ -234,7 +234,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             className="w-full min-h-[44px] rounded-2xl bg-white hover:bg-slate-100 disabled:opacity-60 text-slate-950 font-semibold text-sm transition cursor-pointer shadow-lg shadow-white/10"
           >
             {submitting
-              ? 'Placing Escrow Hold...'
+              ? 'Reserving Credits...'
               : `Confirm Request (${escrowCredits.toFixed(2)} cr)`}
           </motion.button>
         </form>

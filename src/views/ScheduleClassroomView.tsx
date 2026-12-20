@@ -36,13 +36,15 @@ export const ScheduleClassroomView: React.FC = () => {
     sessions,
     confirmSession,
     startLiveClass,
-    cancelSessionByLearner,
+    cancelSessionWithRefund,
     openChatWithPeer,
     getPeerProfile,
     getSessionParticipants,
   } = useApp();
 
   const [filter, setFilter] = useState<ScheduleFilter>('upcoming');
+  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [meetingLinkDrafts, setMeetingLinkDrafts] = useState<
     Record<string, string>
   >({});
@@ -51,6 +53,13 @@ export const ScheduleClassroomView: React.FC = () => {
     mode: ModerationActionMode;
     targetLearnerId?: string;
   } | null>(null);
+
+  const handleConfirmCancel = async (sessionId: string) => {
+    setCancellingId(sessionId);
+    await cancelSessionWithRefund(sessionId);
+    setCancellingId(null);
+    setConfirmCancelId(null);
+  };
 
   const filteredSessions = useMemo(() => {
     return sessions.filter((s) => {
@@ -80,14 +89,14 @@ export const ScheduleClassroomView: React.FC = () => {
       <section className="space-y-4 pt-2">
         <div className="space-y-1.5 text-left">
           <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-cyan-300/85">
-            Classroom & Escrow
+            Your Classes
           </p>
           <h1 className="font-display text-4xl sm:text-5xl text-white tracking-editorial leading-[1.02]">
             Schedule & Live Rooms
           </h1>
           <p className="text-sm text-slate-300/80 max-w-xl">
-            Manage requests, launch the in-app elapsed stopwatch alongside your
-            video link, and settle credits proportionally.
+            Manage requests, open your live class timer alongside your video
+            link, and pay only for minutes taught.
           </p>
         </div>
 
@@ -238,7 +247,7 @@ export const ScheduleClassroomView: React.FC = () => {
                     </div>
                     <div>
                       <p className="text-[10px] font-mono uppercase text-slate-400">
-                        Escrow
+                        Reserved Credits
                       </p>
                       <p className="text-cyan-200 font-semibold mt-0.5">
                         {displayedEscrow.toFixed(2)} cr
@@ -246,7 +255,7 @@ export const ScheduleClassroomView: React.FC = () => {
                     </div>
                     <div>
                       <p className="text-[10px] font-mono uppercase text-slate-400">
-                        Settled
+                        Credits Paid
                       </p>
                       <p className="text-emerald-300 font-semibold mt-0.5">
                         {displayedSettled.toFixed(2)} cr
@@ -325,11 +334,11 @@ export const ScheduleClassroomView: React.FC = () => {
                     <motion.button
                       whileTap={{ scale: 0.97 }}
                       type="button"
-                      onClick={() => cancelSessionByLearner(session.id)}
-                      className="liquid-glass-pill flex-1 min-h-[44px] px-3 text-slate-100 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                      onClick={() => setConfirmCancelId(session.id)}
+                      className="liquid-glass-pill flex-1 min-h-[44px] px-3 border-rose-400/35 text-rose-100 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <XCircle className="h-3.5 w-3.5" />
-                      Cancel & Refund {displayedEscrow.toFixed(2)} cr
+                      Cancel Class ({displayedEscrow.toFixed(2)} cr refund)
                     </motion.button>
                   )}
 
@@ -357,7 +366,7 @@ export const ScheduleClassroomView: React.FC = () => {
                         </a>
                       )}
 
-                      {isTeacher ? (
+                      {isTeacher && (
                         <>
                           <motion.button
                             whileTap={{ scale: 0.97 }}
@@ -390,20 +399,45 @@ export const ScheduleClassroomView: React.FC = () => {
                             <Ban className="h-4 w-4" />
                           </motion.button>
                         </>
-                      ) : (
-                        !session.started_at && (
-                          <motion.button
-                            whileTap={{ scale: 0.97 }}
-                            type="button"
-                            onClick={() => cancelSessionByLearner(session.id)}
-                            aria-label="Cancel session"
-                            className="liquid-glass-pill min-h-[44px] min-w-[44px] px-3 text-slate-200 flex items-center justify-center cursor-pointer"
-                          >
-                            <XCircle className="h-4 w-4" />
-                          </motion.button>
-                        )
                       )}
+
+                      <motion.button
+                        whileTap={{ scale: 0.97 }}
+                        type="button"
+                        onClick={() => setConfirmCancelId(session.id)}
+                        className="liquid-glass-pill min-h-[44px] px-3 border-rose-400/35 text-rose-100 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <XCircle className="h-3.5 w-3.5" />
+                        Cancel Class
+                      </motion.button>
                     </>
+                  )}
+
+                  {confirmCancelId === session.id && (
+                    <div className="w-full rounded-2xl bg-rose-500/15 border border-rose-400/35 p-3 flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs text-rose-100">
+                        Cancel this class and refund Reserved Credits?
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setConfirmCancelId(null)}
+                          className="liquid-glass-pill min-h-[40px] px-3 text-xs text-slate-200 cursor-pointer"
+                        >
+                          Keep
+                        </button>
+                        <button
+                          type="button"
+                          disabled={cancellingId === session.id}
+                          onClick={() => handleConfirmCancel(session.id)}
+                          className="min-h-[40px] px-3.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+                        >
+                          {cancellingId === session.id
+                            ? 'Refunding...'
+                            : 'Confirm Cancel'}
+                        </button>
+                      </div>
+                    </div>
                   )}
 
                   <motion.button

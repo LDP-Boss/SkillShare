@@ -4,8 +4,10 @@ import {
   AlertCircle,
   Bell,
   BellRing,
+  Camera,
   CheckCircle2,
   History,
+  Info,
   Lock,
   LogOut,
   Plus,
@@ -20,7 +22,7 @@ import { useApp } from '../context/AppContext';
 import { SKILL_CATEGORIES } from '../lib/recommendations';
 import type { ExperienceLevel } from '../types/database';
 import { Avatar } from '../components/ui/Avatar';
-import { AvatarPicker } from '../components/ui/AvatarPicker';
+import { AvatarPickerSheet } from '../components/ui/AvatarPicker';
 import { RollingCounter } from '../components/ui/RollingCounter';
 
 const EXPERIENCE_LEVELS: ExperienceLevel[] = [
@@ -39,8 +41,10 @@ export const ProfileWalletView: React.FC = () => {
     sessions,
     getSessionParticipants,
     pushEnabled,
+    pushStatusNote,
     isDemoMode,
     updateProfileBio,
+    updateAvatarUrl,
     updateUserPassword,
     addTeachableSkill,
     removeTeachableSkill,
@@ -50,10 +54,10 @@ export const ProfileWalletView: React.FC = () => {
 
   const [name, setName] = useState(currentUser?.name || '');
   const [bio, setBio] = useState(currentUser?.bio || '');
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(
-    currentUser?.avatar_url ?? null
-  );
   const [savingProfile, setSavingProfile] = useState(false);
+  const [dpSheetOpen, setDpSheetOpen] = useState(false);
+  const [savingAvatar, setSavingAvatar] = useState(false);
+  const [enablingPush, setEnablingPush] = useState(false);
 
   const [newSkillName, setNewSkillName] = useState('');
   const [newCategory, setNewCategory] = useState<string>(SKILL_CATEGORIES[0]);
@@ -117,8 +121,25 @@ export const ProfileWalletView: React.FC = () => {
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingProfile(true);
-    await updateProfileBio(name, bio, avatarUrl);
+    await updateProfileBio(name, bio);
     setSavingProfile(false);
+  };
+
+  const handleSelectAvatar = async (nextUrl: string | null) => {
+    setSavingAvatar(true);
+    const ok = await updateAvatarUrl(nextUrl);
+    setSavingAvatar(false);
+    if (ok) {
+      setDpSheetOpen(false);
+    }
+  };
+
+  const handleEnableNotifications = () => {
+    // Call immediately on tap without awaiting earlier work so browsers preserve user gesture
+    setEnablingPush(true);
+    void enablePushNotifications().finally(() => {
+      setEnablingPush(false);
+    });
   };
 
   const handleAddSkill = async (e: React.FormEvent) => {
@@ -244,8 +265,8 @@ export const ProfileWalletView: React.FC = () => {
             </div>
             {walletHistory.length === 0 ? (
               <p className="text-xs text-slate-300/80">
-                Settled classes will show Base Teaching, Teaching Bonus (2×),
-                and learning spends here.
+                Completed classes will show Base Teaching, Teaching Bonus (2×),
+                and credits paid here.
               </p>
             ) : (
               <div className="space-y-2">
@@ -287,7 +308,7 @@ export const ProfileWalletView: React.FC = () => {
                       </div>
                     ) : (
                       <p className="text-[11px] text-slate-400 tabular-nums">
-                        Learning session · {item.mins}m settled
+                        Learning session · {item.mins}m paid
                       </p>
                     )}
                   </div>
@@ -296,12 +317,12 @@ export const ProfileWalletView: React.FC = () => {
             )}
           </div>
 
-          {/* Native Web Push Card */}
+          {/* Notifications Card */}
           <div className="liquid-glass rounded-[24px] p-5 space-y-3">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h2 className="text-sm font-semibold text-white">
-                  Web Push Alerts
+                  Class & Message Notifications
                 </h2>
                 <p className="text-xs text-slate-300/80 mt-0.5">
                   Receive 15-minute class reminders, booking updates, messages,
@@ -318,17 +339,33 @@ export const ProfileWalletView: React.FC = () => {
             <motion.button
               whileTap={{ scale: 0.97 }}
               type="button"
-              onClick={enablePushNotifications}
-              className={`w-full min-h-[44px] text-xs font-semibold transition cursor-pointer ${
+              disabled={enablingPush}
+              onClick={handleEnableNotifications}
+              className={`w-full min-h-[44px] text-xs font-semibold transition cursor-pointer disabled:opacity-60 ${
                 pushEnabled
                   ? 'liquid-glass-pill border-emerald-400/40 text-emerald-100'
                   : 'rounded-2xl bg-white hover:bg-slate-100 text-slate-950 shadow-lg shadow-white/10'
               }`}
             >
-              {pushEnabled
-                ? 'Push Notifications Active'
-                : 'Enable Push Notifications'}
+              {enablingPush
+                ? 'Enabling Notifications...'
+                : pushEnabled
+                  ? 'Notifications Active'
+                  : 'Enable Notifications'}
             </motion.button>
+
+            {pushStatusNote && (
+              <div
+                className={`rounded-2xl p-3 text-xs flex items-start gap-2 border ${
+                  pushEnabled
+                    ? 'bg-emerald-500/12 border-emerald-400/30 text-emerald-100'
+                    : 'bg-amber-500/12 border-amber-300/30 text-amber-100'
+                }`}
+              >
+                <Info className="h-4 w-4 shrink-0 mt-0.5" />
+                <span>{pushStatusNote}</span>
+              </div>
+            )}
           </div>
 
           {/* Completed Learning Logs */}
@@ -372,26 +409,43 @@ export const ProfileWalletView: React.FC = () => {
             onSubmit={handleSaveProfile}
             className="liquid-glass rounded-[24px] p-5 space-y-4"
           >
-            <div className="flex items-center gap-3">
-              <Avatar
-                name={name || currentUser.name}
-                avatarUrl={avatarUrl}
-                size="lg"
-              />
-              <div>
-                <h2 className="text-base font-semibold text-white">
-                  Public Mentor Profile
-                </h2>
-                <p className="text-xs text-slate-300/80">
-                  Pick a lightweight preset DP or keep your OAuth / SVG initials.
-                </p>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setDpSheetOpen(true)}
+                  aria-label="Change profile picture"
+                  className="relative group cursor-pointer rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200"
+                >
+                  <Avatar
+                    name={name || currentUser.name}
+                    avatarUrl={currentUser.avatar_url}
+                    size="lg"
+                  />
+                  <span className="absolute -bottom-1 -right-1 h-6 w-6 rounded-full bg-white text-slate-950 flex items-center justify-center shadow-md border border-slate-900/20">
+                    <Camera className="h-3.5 w-3.5" />
+                  </span>
+                </button>
+                <div>
+                  <h2 className="text-base font-semibold text-white">
+                    Public Mentor Profile
+                  </h2>
+                  <p className="text-xs text-slate-300/80">
+                    Tap your photo to choose a preset DP or use SVG initials.
+                  </p>
+                </div>
               </div>
-            </div>
 
-            <AvatarPicker
-              value={avatarUrl}
-              onChange={setAvatarUrl}
-            />
+              <motion.button
+                whileTap={{ scale: 0.97 }}
+                type="button"
+                onClick={() => setDpSheetOpen(true)}
+                className="liquid-glass-pill min-h-[44px] px-4 text-xs font-semibold text-white flex items-center gap-1.5 cursor-pointer"
+              >
+                <Camera className="h-3.5 w-3.5 text-amber-200" />
+                Change Photo
+              </motion.button>
+            </div>
 
             <div className="space-y-3">
               <div>
@@ -635,6 +689,13 @@ export const ProfileWalletView: React.FC = () => {
           )}
         </div>
       </div>
+      <AvatarPickerSheet
+        open={dpSheetOpen}
+        value={currentUser.avatar_url}
+        saving={savingAvatar}
+        onSelect={handleSelectAvatar}
+        onClose={() => setDpSheetOpen(false)}
+      />
     </div>
   );
 };

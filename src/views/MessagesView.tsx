@@ -112,7 +112,7 @@ export const MessagesView: React.FC = () => {
           </h1>
           <span className="text-[11px] font-mono text-slate-300/80 flex items-center gap-1.5">
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-300" />
-            RLS block-enforced · 90-day auto-prune
+            Block-protected chat · 90-day auto-cleanup
           </span>
         </div>
       </section>
