@@ -5,6 +5,7 @@ import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AppProvider } from './context/AppContext';
 import { ErrorProvider } from './context/ErrorContext';
+import { ThemeProvider } from './context/ThemeContext';
 import './index.css';
 
 if ('serviceWorker' in navigator) {
@@ -14,11 +15,13 @@ if ('serviceWorker' in navigator) {
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ErrorBoundary>
-      <ErrorProvider>
-        <AppProvider>
-          <App />
-        </AppProvider>
-      </ErrorProvider>
+      <ThemeProvider>
+        <ErrorProvider>
+          <AppProvider>
+            <App />
+          </AppProvider>
+        </ErrorProvider>
+      </ThemeProvider>
     </ErrorBoundary>
   </React.StrictMode>
 );

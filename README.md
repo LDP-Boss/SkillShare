@@ -4,7 +4,7 @@ A mobile-first Progressive Web App built with **React**, **Vite**, **Tailwind CS
 
 ## Zero-Budget Stack
 - **Hosting**: Vercel (`vercel.json`) or Cloudflare Pages (`public/_redirects`, `public/_headers`)
-- **Backend**: Supabase Auth (Google OAuth + Magic Link), PostgreSQL + RLS + Atomic RPCs, Realtime WebSockets, Edge Functions (`send-push`, `class-reminders`)
+- **Backend**: Supabase Auth (Google OAuth + 6-Digit Email OTP), PostgreSQL + RLS + Atomic RPCs, Realtime WebSockets, Edge Functions (`send-push`, `class-reminders`)
 - **Media**: Zero paid video SDKs or Supabase Storage — OAuth avatar URLs / SVG initials + user-provided Google Meet, Zoom, or Jitsi links inside the in-app **Live Classroom Companion**
 
 ## Quick Setup

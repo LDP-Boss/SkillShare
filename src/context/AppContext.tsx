@@ -76,7 +76,8 @@ interface AppContextValue {
   pushStatusNote: string | null;
   // Auth & Onboarding
   signInWithGoogle: () => Promise<void>;
-  signInWithMagicLink: (email: string) => Promise<boolean>;
+  sendEmailOtp: (email: string) => Promise<boolean>;
+  verifyEmailOtp: (email: string, token: string) => Promise<boolean>;
   signInWithPassword: (
     email: string,
     password: string
@@ -93,6 +94,7 @@ interface AppContextValue {
   ) => Promise<{ ok: boolean; error?: string }>;
   clearPasswordRecovery: () => void;
   enterDemoMode: () => void;
+  exitDemoMode: () => void;
   signOut: () => Promise<void>;
   completeOnboarding: (payload: {
     name: string;
@@ -479,6 +481,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     setActiveChatPeerId(DEMO_MENTORS[0].id);
   }, []);
 
+  const exitDemoMode = useCallback(() => {
+    setIsDemoMode(false);
+    setIsAuthenticated(false);
+    setCurrentUser(null);
+    setAllUsers([]);
+    setMySkills([]);
+    setMentors([]);
+    setSessions([]);
+    setSessionParticipants([]);
+    setBlocks([]);
+    setLearningLogs([]);
+    setReviews([]);
+    setMessages([]);
+    setActiveClassroomSessionId(null);
+    setPendingFeedbackSession(null);
+    setOnboardingDismissed(false);
+  }, []);
+
   const signInWithGoogle = useCallback(async () => {
     if (!supabase) {
       enterDemoMode();
@@ -495,16 +515,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   }, [enterDemoMode]);
 
-  const signInWithMagicLink = useCallback(async (email: string) => {
-    if (!supabase) return false;
-    const { error } = await supabase.auth.signInWithOtp({
-      email,
-      options: { emailRedirectTo: window.location.origin },
-    });
-    if (error) {
-      notifyError('ERR_AUTH', error, { severity: 'blocking' });
+  const sendEmailOtp = useCallback(async (email: string) => {
+    if (!supabase) {
+      notifyError(
+        'ERR_AUTH',
+        'Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY or use Demo mode.',
+        { severity: 'toast' }
+      );
       return false;
     }
+    const { error } = await supabase.auth.signInWithOtp({
+      email,
+      options: { shouldCreateUser: true },
+    });
+    if (error) {
+      notifyError('ERR_AUTH', error, { severity: 'toast' });
+      return false;
+    }
+    return true;
+  }, []);
+
+  const verifyEmailOtp = useCallback(async (email: string, token: string) => {
+    if (!supabase) return false;
+    const { error } = await supabase.auth.verifyOtp({
+      email,
+      token,
+      type: 'email',
+    });
+    if (error) {
+      notifyError('ERR_AUTH', error, { severity: 'toast' });
+      return false;
+    }
+    notifySuccess('Email Verified', 'Welcome to Skill Share!');
     return true;
   }, []);
 
@@ -2004,13 +2046,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         pushEnabled,
         pushStatusNote,
         signInWithGoogle,
-        signInWithMagicLink,
+        sendEmailOtp,
+        verifyEmailOtp,
         signInWithPassword,
         signUpWithPassword,
         resetPasswordForEmail,
         updateUserPassword,
         clearPasswordRecovery,
         enterDemoMode,
+        exitDemoMode,
         signOut,
         completeOnboarding,
         updateProfileBio,

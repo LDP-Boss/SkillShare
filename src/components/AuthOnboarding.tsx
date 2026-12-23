@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   AlertCircle,
@@ -6,6 +6,7 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
+  KeyRound,
   Lock,
   Mail,
   Wallet,
@@ -16,6 +17,8 @@ import { isSupabaseConfigured } from '../lib/supabase';
 import type { ExperienceLevel } from '../types/database';
 import { Avatar } from './ui/Avatar';
 import { AvatarPicker } from './ui/AvatarPicker';
+import { GlassButton, GlassSegments, GlassView } from './glass';
+import { TopUtilityControls } from './TopUtilityControls';
 import { Footer } from './Footer';
 
 const EXPERIENCE_LEVELS: ExperienceLevel[] = [
@@ -33,7 +36,8 @@ export const AuthOnboarding: React.FC = () => {
     needsOnboarding,
     currentUser,
     signInWithGoogle,
-    signInWithMagicLink,
+    sendEmailOtp,
+    verifyEmailOtp,
     signInWithPassword,
     signUpWithPassword,
     resetPasswordForEmail,
@@ -44,8 +48,14 @@ export const AuthOnboarding: React.FC = () => {
   const [authMode, setAuthMode] = useState<AuthMode>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [showEmailVerify, setShowEmailVerify] = useState(false);
-  const [verifyEmail, setVerifyEmail] = useState('');
+  const [showEmailOtp, setShowEmailOtp] = useState(false);
+  const [otpEmail, setOtpEmail] = useState('');
+  const [otpStep, setOtpStep] = useState<'email' | 'verify'>('email');
+  const [otpDigits, setOtpDigits] = useState<string[]>(['', '', '', '', '', '']);
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const otpInputRefs = useRef<Array<HTMLInputElement | null>>([]);
+  const authFormRef = useRef<HTMLDivElement | null>(null);
+
   const [authError, setAuthError] = useState<string | null>(null);
   const [authSuccess, setAuthSuccess] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -59,6 +69,23 @@ export const AuthOnboarding: React.FC = () => {
   const [category, setCategory] = useState<string>(SKILL_CATEGORIES[0]);
   const [experienceLevel, setExperienceLevel] =
     useState<ExperienceLevel>('Intermediate');
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setResendCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [resendCooldown]);
+
+  useEffect(() => {
+    if (showEmailOtp && otpStep === 'verify') {
+      const id = setTimeout(() => {
+        otpInputRefs.current[0]?.focus();
+      }, 60);
+      return () => clearTimeout(id);
+    }
+  }, [showEmailOtp, otpStep]);
 
   const handleModeSwitch = (mode: AuthMode) => {
     setAuthMode(mode);
@@ -131,24 +158,112 @@ export const AuthOnboarding: React.FC = () => {
     }
   };
 
-  const handleEmailVerificationLink = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSendOtp = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     setAuthError(null);
     setAuthSuccess(null);
-    const target = (verifyEmail || email).trim();
+    const target = (otpEmail || email).trim();
     if (!target) {
-      setAuthError(
-        'Enter your email address to receive a one-click verification link.'
-      );
+      setAuthError('Enter your email address to receive a 6-digit login code.');
       return;
     }
+    setOtpEmail(target);
     setBusy(true);
-    const ok = await signInWithMagicLink(target);
+    const ok = await sendEmailOtp(target);
     setBusy(false);
     if (ok) {
-      setAuthSuccess(
-        `Verification link sent to ${target}. Open the link on this device to sign in.`
-      );
+      setOtpDigits(['', '', '', '', '', '']);
+      setOtpStep('verify');
+      setResendCooldown(60);
+      setAuthSuccess(`Sent a 6-digit verification code to ${target}.`);
+    }
+  };
+
+  const submitOtpCode = async (code: string) => {
+    const target = (otpEmail || email).trim();
+    if (!target) {
+      setAuthError('Missing email address for code verification.');
+      return;
+    }
+    if (!/^\d{6}$/.test(code)) {
+      setAuthError('Please enter all 6 digits from your email.');
+      return;
+    }
+    setAuthError(null);
+    setAuthSuccess(null);
+    setBusy(true);
+    const ok = await verifyEmailOtp(target, code);
+    setBusy(false);
+    if (!ok) {
+      setAuthError('Invalid or expired 6-digit code. Please check or resend.');
+    }
+  };
+
+  const handleOtpDigitChange = (index: number, rawVal: string) => {
+    const digitsOnly = rawVal.replace(/\D/g, '');
+    if (!digitsOnly) {
+      setOtpDigits((prev) => {
+        const next = [...prev];
+        next[index] = '';
+        return next;
+      });
+      return;
+    }
+
+    if (digitsOnly.length > 1) {
+      // Handle autofill / multi-char paste directly into a single input
+      const next = [...otpDigits];
+      for (let i = 0; i < digitsOnly.length && index + i < 6; i += 1) {
+        next[index + i] = digitsOnly[i];
+      }
+      setOtpDigits(next);
+      const focusIdx = Math.min(5, index + digitsOnly.length);
+      otpInputRefs.current[focusIdx]?.focus();
+      const joined = next.join('');
+      if (/^\d{6}$/.test(joined)) {
+        void submitOtpCode(joined);
+      }
+      return;
+    }
+
+    const next = [...otpDigits];
+    next[index] = digitsOnly[0];
+    setOtpDigits(next);
+    if (index < 5) {
+      otpInputRefs.current[index + 1]?.focus();
+    }
+    const joined = next.join('');
+    if (/^\d{6}$/.test(joined)) {
+      void submitOtpCode(joined);
+    }
+  };
+
+  const handleOtpKeyDown = (
+    index: number,
+    e: React.KeyboardEvent<HTMLInputElement>
+  ) => {
+    if (e.key === 'Backspace' && !otpDigits[index] && index > 0) {
+      otpInputRefs.current[index - 1]?.focus();
+    } else if (e.key === 'ArrowLeft' && index > 0) {
+      otpInputRefs.current[index - 1]?.focus();
+    } else if (e.key === 'ArrowRight' && index < 5) {
+      otpInputRefs.current[index + 1]?.focus();
+    }
+  };
+
+  const handleOtpPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
+    if (!pasted) return;
+    e.preventDefault();
+    const next = ['', '', '', '', '', ''];
+    for (let i = 0; i < pasted.length; i += 1) {
+      next[i] = pasted[i];
+    }
+    setOtpDigits(next);
+    const focusIdx = Math.min(5, pasted.length - 1);
+    otpInputRefs.current[Math.max(0, focusIdx)]?.focus();
+    if (pasted.length === 6) {
+      void submitOtpCode(pasted);
     }
   };
 
@@ -169,58 +284,93 @@ export const AuthOnboarding: React.FC = () => {
 
   if (!isAuthenticated) {
     return (
-      <div className="min-h-[100dvh] flex flex-col justify-center px-4 py-8 pt-safe pb-safe">
-        <div className="w-full max-w-4xl mx-auto space-y-8">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
-            <div className="md:col-span-6 space-y-5 text-left">
-              <div className="flex items-center gap-3">
-                <img
-                  src="/icon-192.png"
-                  alt="Skill Share logo"
-                  className="h-12 w-12 rounded-2xl object-cover border border-white/20 shadow-lg shrink-0"
-                />
-                <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-cyan-300/85">
-                  Time-Banked Peer Learning
-                </p>
-              </div>
-              <h1 className="font-display text-5xl sm:text-6xl text-white leading-[0.98] tracking-editorial">
-                Teach what you know. Learn by the minute.
-              </h1>
-              <p className="text-sm text-slate-300/85 leading-relaxed max-w-md">
-                A zero-budget community where every 30 minutes of teaching earns
-                1.0 credit. New members begin with{' '}
-                <span className="text-white font-semibold tabular-nums">
-                  5.0 starter credits
-                </span>{' '}
-                (2.5 hours).
-              </p>
-
-              <div className="grid grid-cols-2 gap-3 max-w-sm pt-1">
-                <div className="liquid-glass-inner rounded-[18px] p-3.5 space-y-1">
-                  <Wallet className="h-4 w-4 text-cyan-300" />
-                  <p className="text-sm font-semibold text-white tabular-nums">
-                    5.00 cr
-                  </p>
-                  <p className="text-[11px] text-slate-300/75">Starter balance</p>
-                </div>
-                <div className="liquid-glass-inner rounded-[18px] p-3.5 space-y-1">
-                  <Clock className="h-4 w-4 text-violet-300" />
-                  <p className="text-sm font-semibold text-white tabular-nums">
-                    1 min precision
-                  </p>
-                  <p className="text-[11px] text-slate-300/75">
-                    Unused credits refunded
-                  </p>
-                </div>
-              </div>
+      <div className="min-h-[100dvh] flex flex-col">
+        {/* Top Glass Navigation Bar with Prominent Demo, Sign In, Light/Dark & Appearance */}
+        <header className="sticky top-0 z-30 px-4 pt-safe pb-2">
+          <GlassView
+            variant="surface"
+            className="max-w-5xl mx-auto rounded-2xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-2"
+          >
+            <div className="flex items-center gap-2.5">
+              <img
+                src="/favicon.png"
+                alt="Skill Share logo"
+                className="h-7 w-7 rounded-lg object-cover border border-white/20 shrink-0"
+              />
+              <span className="font-display text-xl text-white leading-none tracking-editorial">
+                Skill Share
+              </span>
             </div>
 
-            <motion.div
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ type: 'spring', stiffness: 260, damping: 26 }}
-              className="md:col-span-6 liquid-glass liquid-glass-sheen rounded-[24px] p-6 space-y-4"
-            >
+            <div className="flex flex-wrap items-center gap-2">
+              <GlassButton
+                variant="pill"
+                onClick={() =>
+                  authFormRef.current?.scrollIntoView({ behavior: 'smooth' })
+                }
+                className="hidden md:inline-flex px-3.5 text-xs"
+              >
+                Sign In
+              </GlassButton>
+              <TopUtilityControls showDemoAction={true} />
+            </div>
+          </GlassView>
+        </header>
+
+        <div className="flex-1 flex flex-col justify-center px-4 py-6 pb-safe">
+          <div className="w-full max-w-4xl mx-auto space-y-8">
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
+              <div className="md:col-span-6 space-y-5 text-left">
+                <div className="flex items-center gap-3">
+                  <img
+                    src="/icon-192.png"
+                    alt="Skill Share logo"
+                    className="h-12 w-12 rounded-2xl object-cover border border-white/20 shadow-lg shrink-0"
+                  />
+                  <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-cyan-300/85">
+                    Time-Banked Peer Learning
+                  </p>
+                </div>
+                <h1 className="font-display text-5xl sm:text-6xl text-white leading-[0.98] tracking-editorial">
+                  Teach what you know. Learn by the minute.
+                </h1>
+                <p className="text-sm text-slate-300/85 leading-relaxed max-w-md">
+                  A zero-budget community where every 30 minutes of teaching
+                  earns 1.0 credit (2× bonus for live classes). New members begin
+                  with{' '}
+                  <span className="text-white font-semibold tabular-nums">
+                    5.0 starter credits
+                  </span>{' '}
+                  (2.5 hours).
+                </p>
+
+                <div className="grid grid-cols-2 gap-3 max-w-sm pt-1">
+                  <GlassView variant="inner" className="rounded-[18px] p-3.5 space-y-1">
+                    <Wallet className="h-4 w-4 text-cyan-300" />
+                    <p className="text-sm font-semibold text-white tabular-nums">
+                      5.00 cr
+                    </p>
+                    <p className="text-[11px] text-slate-300/75">Starter balance</p>
+                  </GlassView>
+                  <GlassView variant="inner" className="rounded-[18px] p-3.5 space-y-1">
+                    <Clock className="h-4 w-4 text-violet-300" />
+                    <p className="text-sm font-semibold text-white tabular-nums">
+                      1 min precision
+                    </p>
+                    <p className="text-[11px] text-slate-300/75">
+                      Unused credits refunded
+                    </p>
+                  </GlassView>
+                </div>
+              </div>
+
+              <div ref={authFormRef} className="md:col-span-6">
+                <GlassView
+                  initial={{ opacity: 0, y: 16 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ type: 'spring', stiffness: 260, damping: 26 }}
+                  className="rounded-[24px] p-6 space-y-4"
+                >
               {authMode === 'reset' ? (
                 <>
                   <div className="space-y-1">
@@ -292,41 +442,15 @@ export const AuthOnboarding: React.FC = () => {
               ) : (
                 <>
                   {/* Sign In / Sign Up Toggle Tabs */}
-                  <div className="liquid-glass-inner rounded-full p-1 grid grid-cols-2 gap-1">
-                    {(
-                      [
-                        { id: 'signin', label: 'Sign In' },
-                        { id: 'signup', label: 'Sign Up' },
-                      ] as const
-                    ).map((tab) => {
-                      const active = authMode === tab.id;
-                      return (
-                        <button
-                          key={tab.id}
-                          type="button"
-                          onClick={() => handleModeSwitch(tab.id)}
-                          className={`relative min-h-[44px] rounded-full text-xs font-semibold transition cursor-pointer ${
-                            active
-                              ? 'text-white'
-                              : 'text-slate-300/80 hover:text-white'
-                          }`}
-                        >
-                          {active && (
-                            <motion.span
-                              layoutId="authModePill"
-                              transition={{
-                                type: 'spring',
-                                stiffness: 400,
-                                damping: 30,
-                              }}
-                              className="liquid-glass-pill-active absolute inset-0"
-                            />
-                          )}
-                          <span className="relative z-10">{tab.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <GlassSegments
+                    layoutId="authModePill"
+                    value={authMode === 'signup' ? 'signup' : 'signin'}
+                    onChange={(tab) => handleModeSwitch(tab)}
+                    options={[
+                      { id: 'signin', label: 'Sign In' },
+                      { id: 'signup', label: 'Sign Up' },
+                    ]}
+                  />
 
                   <div className="space-y-0.5">
                     <h2 className="text-lg font-semibold text-white tracking-editorial">
@@ -443,78 +567,160 @@ export const AuthOnboarding: React.FC = () => {
 
                   {isSupabaseConfigured ? (
                     <div className="space-y-2.5">
-                      <motion.button
-                        whileTap={{ scale: 0.97 }}
-                        type="button"
+                      <GlassButton
+                        variant="pill"
                         onClick={signInWithGoogle}
-                        className="liquid-glass-pill w-full min-h-[44px] px-4 text-white font-medium text-xs flex items-center justify-center gap-2 cursor-pointer"
+                        className="w-full px-4 text-xs font-medium"
                       >
                         Sign in with Google
-                      </motion.button>
+                      </GlassButton>
 
-                      <motion.button
-                        whileTap={{ scale: 0.97 }}
-                        type="button"
-                        onClick={() => setShowEmailVerify((prev) => !prev)}
-                        className="liquid-glass-pill w-full min-h-[44px] px-4 text-white font-medium text-xs flex items-center justify-center gap-2 cursor-pointer"
+                      <GlassButton
+                        variant="pill"
+                        onClick={() => {
+                          setShowEmailOtp((prev) => !prev);
+                          setAuthError(null);
+                          setAuthSuccess(null);
+                        }}
+                        className="w-full px-4 text-xs font-medium"
                       >
-                        <Mail className="h-3.5 w-3.5" />
-                        Sign in with Email Verification
-                      </motion.button>
+                        <KeyRound className="h-3.5 w-3.5 text-amber-200" />
+                        Sign in with 6-Digit Email Code
+                      </GlassButton>
 
-                      <p className="text-[11px] text-slate-300/75 text-center">
-                        We&apos;ll send a one-click verification link to your
-                        email.
-                      </p>
+                      {showEmailOtp && (
+                        <div className="liquid-glass-inner rounded-[18px] p-3.5 space-y-3">
+                          {otpStep === 'email' ? (
+                            <form onSubmit={handleSendOtp} className="space-y-2.5">
+                              <p className="text-[11px] text-slate-300/85">
+                                We&apos;ll send a 6-digit login code to your email.
+                              </p>
+                              <div className="flex gap-2">
+                                <input
+                                  type="email"
+                                  required
+                                  value={otpEmail || email}
+                                  onChange={(e) => setOtpEmail(e.target.value)}
+                                  placeholder="Enter your email address..."
+                                  className="liquid-glass-inner flex-1 min-h-[44px] px-3.5 rounded-[14px] text-xs text-white placeholder:text-slate-400/70"
+                                />
+                                <GlassButton
+                                  variant="primary"
+                                  type="submit"
+                                  disabled={busy}
+                                  className="px-4 text-xs shrink-0"
+                                >
+                                  <Mail className="h-3.5 w-3.5" />
+                                  {busy ? 'Sending...' : 'Send Code'}
+                                </GlassButton>
+                              </div>
+                            </form>
+                          ) : (
+                            <form
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                void submitOtpCode(otpDigits.join(''));
+                              }}
+                              className="space-y-3"
+                            >
+                              <div className="flex items-center justify-between gap-2 text-[11px]">
+                                <span className="text-slate-200 truncate">
+                                  Code sent to <strong>{otpEmail || email}</strong>
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOtpStep('email');
+                                    setOtpDigits(['', '', '', '', '', '']);
+                                  }}
+                                  className="text-cyan-200 hover:text-white underline underline-offset-4 shrink-0 cursor-pointer"
+                                >
+                                  Change Email
+                                </button>
+                              </div>
 
-                      {showEmailVerify && (
-                        <form
-                          onSubmit={handleEmailVerificationLink}
-                          className="flex gap-2 pt-1"
-                        >
-                          <input
-                            type="email"
-                            required
-                            value={verifyEmail || email}
-                            onChange={(e) => setVerifyEmail(e.target.value)}
-                            placeholder="Enter your email address..."
-                            className="liquid-glass-inner flex-1 min-h-[44px] px-3.5 rounded-[16px] text-xs text-white placeholder:text-slate-400/70"
-                          />
-                          <motion.button
-                            whileTap={{ scale: 0.97 }}
-                            disabled={busy}
-                            type="submit"
-                            className="liquid-glass-pill min-h-[44px] px-4 text-xs font-semibold text-white shrink-0 cursor-pointer"
-                          >
-                            Send Link
-                          </motion.button>
-                        </form>
+                              <div
+                                className="grid grid-cols-6 gap-1.5"
+                                role="group"
+                                aria-label="6-digit verification code"
+                              >
+                                {otpDigits.map((digit, idx) => (
+                                  <input
+                                    key={idx}
+                                    ref={(el) => {
+                                      otpInputRefs.current[idx] = el;
+                                    }}
+                                    type="text"
+                                    inputMode="numeric"
+                                    autoComplete={
+                                      idx === 0 ? 'one-time-code' : 'off'
+                                    }
+                                    maxLength={1}
+                                    aria-label={`Digit ${idx + 1}`}
+                                    value={digit}
+                                    onChange={(e) =>
+                                      handleOtpDigitChange(idx, e.target.value)
+                                    }
+                                    onKeyDown={(e) => handleOtpKeyDown(idx, e)}
+                                    onPaste={handleOtpPaste}
+                                    className="liquid-glass-inner h-12 w-full rounded-xl text-center text-base font-mono font-bold text-white tabular-nums"
+                                  />
+                                ))}
+                              </div>
+
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <button
+                                  type="button"
+                                  disabled={resendCooldown > 0 || busy}
+                                  onClick={() => void handleSendOtp()}
+                                  className="min-h-[36px] text-xs text-slate-300 hover:text-white disabled:opacity-50 underline underline-offset-4 cursor-pointer tabular-nums"
+                                >
+                                  {resendCooldown > 0
+                                    ? `Resend code in ${resendCooldown}s`
+                                    : 'Resend Code'}
+                                </button>
+
+                                <GlassButton
+                                  variant="primary"
+                                  type="submit"
+                                  disabled={
+                                    busy || otpDigits.join('').length !== 6
+                                  }
+                                  className="px-4 text-xs"
+                                >
+                                  {busy ? 'Verifying...' : 'Verify & Sign In'}
+                                </GlassButton>
+                              </div>
+                            </form>
+                          )}
+                        </div>
                       )}
                     </div>
                   ) : (
                     <div className="liquid-glass-inner rounded-[16px] border-amber-300/25 p-3 text-xs text-amber-100/90 leading-relaxed">
                       Local preview detected (no{' '}
                       <code className="font-mono">.env</code> Supabase keys).
-                      Use Interactive Preview below or configure{' '}
+                      Click <strong>Demo</strong> above or configure{' '}
                       <code className="font-mono">.env</code> for live auth.
                     </div>
                   )}
                 </>
               )}
 
-              <motion.button
-                whileTap={{ scale: 0.97 }}
-                type="button"
+              <GlassButton
+                variant="pill"
                 onClick={enterDemoMode}
-                className="liquid-glass-pill w-full min-h-[44px] text-slate-100 font-semibold text-xs flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full text-slate-100 font-semibold text-xs"
               >
-                Open Interactive Preview (5.00 cr)
+                Preview this app (Demo · 5.00 cr)
                 <ArrowRight className="h-3.5 w-3.5" />
-              </motion.button>
-            </motion.div>
-          </div>
+              </GlassButton>
+                </GlassView>
+              </div>
+            </div>
 
-          <Footer />
+            <Footer />
+          </div>
         </div>
       </div>
     );

@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import {
   CalendarClock,
   Compass,
+  Eye,
   MessageSquare,
   Radio,
   User,
@@ -12,6 +13,8 @@ import { useApp } from '../context/AppContext';
 import type { NavTab } from '../types/database';
 import { RollingCounter } from './ui/RollingCounter';
 import { Avatar } from './ui/Avatar';
+import { GlassButton, GlassView } from './glass';
+import { TopUtilityControls } from './TopUtilityControls';
 import { Footer } from './Footer';
 
 const NAV_ITEMS: Array<{
@@ -35,6 +38,7 @@ export const NavigationShell: React.FC<{ children: React.ReactNode }> = ({
     sessions,
     messages,
     isDemoMode,
+    exitDemoMode,
     activeClassroomSessionId,
     setActiveClassroomSessionId,
   } = useApp();
@@ -130,11 +134,14 @@ export const NavigationShell: React.FC<{ children: React.ReactNode }> = ({
 
       {/* Main Content Area */}
       <div className="flex-1 lg:pl-64 flex flex-col min-h-[100dvh]">
-        {/* Top Floating Credit-Wallet Pill & Live Classroom Bar */}
+        {/* Top Floating Bar: Demo/Exit Demo, Light/Dark, Appearance, Live Classroom & Wallet */}
         <header className="sticky top-0 z-20 px-4 pt-safe pb-2 pointer-events-none">
           <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2">
             {/* Brand pill on mobile/tablet */}
-            <div className="liquid-glass-pill pointer-events-auto lg:hidden px-3.5 py-1.5 flex items-center gap-2 min-h-[44px]">
+            <GlassView
+              variant="pill"
+              className="pointer-events-auto lg:hidden px-3.5 py-1.5 flex items-center gap-2 min-h-[44px]"
+            >
               <img
                 src="/favicon.png"
                 alt="Skill Share logo"
@@ -145,12 +152,14 @@ export const NavigationShell: React.FC<{ children: React.ReactNode }> = ({
               </span>
               {isDemoMode && (
                 <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/[0.08] border border-white/15 text-slate-200">
-                  Preview
+                  Demo
                 </span>
               )}
-            </div>
+            </GlassView>
 
-            <div className="flex items-center gap-2 ml-auto">
+            <div className="flex flex-wrap items-center gap-2 ml-auto">
+              <TopUtilityControls showDemoAction={true} />
+
               {/* Active Live Classroom Floating Bar */}
               {liveSession && (
                 <motion.button
@@ -194,7 +203,28 @@ export const NavigationShell: React.FC<{ children: React.ReactNode }> = ({
         </header>
 
         <main className="flex-1 px-4 pt-2 pb-24 lg:pb-6">
-          <div className="max-w-5xl mx-auto">
+          <div className="max-w-5xl mx-auto space-y-4">
+            {isDemoMode && (
+              <GlassView
+                variant="surface"
+                className="rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+              >
+                <div className="flex items-center gap-2.5 text-xs text-slate-200">
+                  <Eye className="h-4 w-4 text-amber-200 shrink-0" />
+                  <span>
+                    <strong>Demo Mode:</strong> Previewing Skill Share with
+                    sample data. Sign in to save your classes & credits.
+                  </span>
+                </div>
+                <GlassButton
+                  variant="primary"
+                  onClick={exitDemoMode}
+                  className="px-4 text-xs shrink-0"
+                >
+                  Sign In to Save
+                </GlassButton>
+              </GlassView>
+            )}
             {children}
             <Footer />
           </div>
