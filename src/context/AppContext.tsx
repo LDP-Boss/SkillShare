@@ -240,7 +240,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       ] = await Promise.all([
         supabase.from('users').select('*').eq('id', userId).single(),
         supabase.from('user_skills').select('*').eq('user_id', userId),
-        supabase.from('users').select('*'),
+        supabase
+          .from('public_profiles')
+          .select('id, name, avatar_url, bio, avg_rating, review_count'),
         supabase.from('user_skills').select('*'),
         supabase
           .from('sessions')
@@ -285,10 +287,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
 
       const usersMap = new Map<string, UserProfile>();
       (allUsersRes.data || []).forEach((u) => {
+        const isSelf = u.id === userId && !profileRes.error && profileRes.data;
         usersMap.set(u.id, {
-          ...u,
-          credits: Number(u.credits),
-          avg_rating: Number(u.avg_rating),
+          id: u.id,
+          name: u.name,
+          avatar_url: u.avatar_url,
+          bio: u.bio,
+          credits: isSelf ? Number(profileRes.data.credits) : 0,
+          avg_rating: Number(u.avg_rating ?? 0),
+          review_count: Number(u.review_count ?? 0),
+          is_flagged: isSelf ? Boolean(profileRes.data.is_flagged) : false,
         });
       });
       setAllUsers(Array.from(usersMap.values()));

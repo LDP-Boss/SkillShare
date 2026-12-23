@@ -16,6 +16,13 @@ interface SendPushRequest {
   type: 'booking' | 'reminder' | 'message' | 'review';
 }
 
+function jsonResponse(body: Record<string, unknown>, status: number) {
+  return new Response(JSON.stringify(body), {
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    status,
+  });
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
@@ -28,10 +35,109 @@ Deno.serve(async (req) => {
     const vapidPrivateKey = Deno.env.get('VAPID_PRIVATE_KEY')!;
     const vapidSubject = Deno.env.get('VAPID_SUBJECT') || 'mailto:admin@skillshare.app';
 
-    webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
+    const authHeader = req.headers.get('Authorization') || '';
+    const token = authHeader.startsWith('Bearer ')
+      ? authHeader.slice('Bearer '.length).trim()
+      : '';
+
+    if (!token) {
+      return jsonResponse({ error: 'Forbidden: Missing authorization token' }, 403);
+    }
+
+    const supabase = createClient(supabaseUrl, serviceRoleKey);
+    const isServiceRole = token === serviceRoleKey;
+    let callerId: string | null = null;
+
+    if (!isServiceRole) {
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser(token);
+
+      if (authError || !user) {
+        return jsonResponse({ error: 'Forbidden: Invalid caller session' }, 403);
+      }
+      callerId = user.id;
+    }
 
     const payload: SendPushRequest = await req.json();
-    const supabase = createClient(supabaseUrl, serviceRoleKey);
+    if (!payload?.userId) {
+      return jsonResponse({ error: 'Missing target userId' }, 400);
+    }
+
+    if (!isServiceRole && callerId && callerId !== payload.userId) {
+      // 1. Verify neither user has blocked the other
+      const { data: blockRows, error: blockErr } = await supabase
+        .from('user_blocks')
+        .select('id')
+        .or(
+          `and(teacher_id.eq.${callerId},blocked_learner_id.eq.${payload.userId}),and(teacher_id.eq.${payload.userId},blocked_learner_id.eq.${callerId})`
+        )
+        .limit(1);
+
+      if (blockErr) {
+        throw blockErr;
+      }
+      if (blockRows && blockRows.length > 0) {
+        return jsonResponse({ error: 'Forbidden: Account interaction is blocked' }, 403);
+      }
+
+      // 2. Verify caller and target share an active/pending session
+      const { data: candidateSessions, error: sessErr } = await supabase
+        .from('sessions')
+        .select('id, teacher_id, learner_id')
+        .in('status', ['pending', 'confirmed'])
+        .or(`teacher_id.eq.${callerId},teacher_id.eq.${payload.userId}`);
+
+      if (sessErr) {
+        throw sessErr;
+      }
+
+      const sessions = candidateSessions || [];
+      let sharesSession = sessions.some(
+        (s) =>
+          (s.teacher_id === callerId && s.learner_id === payload.userId) ||
+          (s.teacher_id === payload.userId && s.learner_id === callerId)
+      );
+
+      if (!sharesSession && sessions.length > 0) {
+        const sessionIds = sessions.map((s) => s.id);
+        const { data: seats, error: seatErr } = await supabase
+          .from('session_participants')
+          .select('session_id, learner_id')
+          .in('session_id', sessionIds)
+          .eq('status', 'joined');
+
+        if (seatErr) {
+          throw seatErr;
+        }
+
+        const seatMap = new Map<string, Set<string>>();
+        (seats || []).forEach((row) => {
+          const set = seatMap.get(row.session_id) || new Set<string>();
+          set.add(row.learner_id);
+          seatMap.set(row.session_id, set);
+        });
+
+        sharesSession = sessions.some((s) => {
+          const joinedLearners = seatMap.get(s.id);
+          if (!joinedLearners) return false;
+          return (
+            (s.teacher_id === callerId && joinedLearners.has(payload.userId)) ||
+            (s.teacher_id === payload.userId && joinedLearners.has(callerId))
+          );
+        });
+      }
+
+      if (!sharesSession) {
+        return jsonResponse(
+          { error: 'Forbidden: No active or pending shared class with target user' },
+          403
+        );
+      }
+    }
+
+    webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
 
     const { data: subscriptions, error } = await supabase
       .from('push_subscriptions')
@@ -72,16 +178,16 @@ Deno.serve(async (req) => {
       })
     );
 
-    return new Response(
-      JSON.stringify({ delivered: results.filter((r) => r.status === 'fulfilled').length }),
-      { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
+    return jsonResponse(
+      { delivered: results.filter((r) => r.status === 'fulfilled').length },
+      200
     );
   } catch (err) {
-    return new Response(
-      JSON.stringify({
+    return jsonResponse(
+      {
         error: err instanceof Error ? err.message : 'Failed to send push notification',
-      }),
-      { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
+      },
+      500
     );
   }
 });

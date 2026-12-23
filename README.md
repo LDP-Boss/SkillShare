@@ -16,7 +16,7 @@ A mobile-first Progressive Web App built with **React**, **Vite**, **Tailwind CS
    ```bash
    cp .env.example .env
    ```
-3. Run `supabase/schema.sql` in the Supabase SQL Editor to create the 8 tables, RLS policies, triggers, and atomic RPCs.
+3. Run `supabase/schema.sql` in the Supabase SQL Editor to create the 9 core tables (`users`, `user_skills`, `sessions`, `session_participants`, `user_blocks`, `learning_logs`, `reviews`, `messages`, `push_subscriptions`), the `public_profiles` view, RLS policies, triggers, and atomic RPCs.
 4. Deploy Edge Functions (`send-push` and `class-reminders`) with `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` secrets.
 5. Start locally:
    ```bash

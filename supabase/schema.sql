@@ -332,12 +332,16 @@ CREATE TRIGGER on_user_block_insert
 GRANT USAGE ON SCHEMA public TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.users TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.user_skills TO authenticated;
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.sessions TO authenticated;
+REVOKE ALL ON public.sessions FROM authenticated;
+GRANT SELECT ON public.sessions TO authenticated;
+GRANT UPDATE (meeting_url) ON public.sessions TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.session_participants TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.user_blocks TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.learning_logs TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.reviews TO authenticated;
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.messages TO authenticated;
+REVOKE ALL ON public.messages FROM authenticated;
+GRANT SELECT, INSERT ON public.messages TO authenticated;
+GRANT UPDATE (read_at) ON public.messages TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.push_subscriptions TO authenticated;
 
 ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
@@ -350,24 +354,42 @@ ALTER TABLE public.reviews ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.messages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.push_subscriptions ENABLE ROW LEVEL SECURITY;
 
--- users
+-- users (Strict private self-only SELECT; other peers read via public.public_profiles)
 DROP POLICY IF EXISTS "users_select_not_blocked" ON public.users;
-CREATE POLICY "users_select_not_blocked" ON public.users
+DROP POLICY IF EXISTS "users_select_own" ON public.users;
+CREATE POLICY "users_select_own" ON public.users
   FOR SELECT TO authenticated
-  USING (
-    id = (select auth.uid())
-    OR NOT EXISTS (
-      SELECT 1 FROM public.user_blocks b
-      WHERE b.teacher_id = users.id
-        AND b.blocked_learner_id = (select auth.uid())
-    )
-  );
+  USING (id = (select auth.uid()));
 
 DROP POLICY IF EXISTS "users_update_own" ON public.users;
 CREATE POLICY "users_update_own" ON public.users
   FOR UPDATE TO authenticated
   USING (id = (select auth.uid()))
   WITH CHECK (id = (select auth.uid()));
+
+-- Safe public profile projection exposing only non-private columns
+-- Uses security_barrier without security_invoker so blocked users are filtered
+-- while keeping credits and moderation flags strictly private on public.users.
+CREATE OR REPLACE VIEW public.public_profiles
+WITH (security_barrier = true)
+AS
+SELECT
+  u.id,
+  u.name,
+  u.avatar_url,
+  u.bio,
+  u.avg_rating,
+  u.review_count
+FROM public.users u
+WHERE u.id = (select auth.uid())
+  OR NOT EXISTS (
+    SELECT 1 FROM public.user_blocks b
+    WHERE b.teacher_id = u.id
+      AND b.blocked_learner_id = (select auth.uid())
+  );
+
+REVOKE ALL ON public.public_profiles FROM PUBLIC, anon;
+GRANT SELECT ON public.public_profiles TO authenticated;
 
 -- user_skills
 DROP POLICY IF EXISTS "user_skills_select_not_blocked" ON public.user_skills;
