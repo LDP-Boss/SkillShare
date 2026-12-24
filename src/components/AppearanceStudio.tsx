@@ -2,13 +2,18 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
+  CloudRain,
   Eye,
   Moon,
+  Music2,
   Palette,
+  Play,
   RotateCcw,
   Search,
   Sparkles,
   Sun,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import {
@@ -20,10 +25,13 @@ import {
 import { notifySuccess } from '../lib/errors';
 import {
   APP_THEMES,
+  ATMOSPHERE_OPTIONS,
   BACKGROUND_STYLES,
   PRESET_BG_ACCENTS,
+  SOUNDSCAPE_OPTIONS,
   filterThemesByQuery,
 } from '../lib/themes';
+import { unlockAmbientAudioContext } from './AmbientAudio';
 import { GlassButton, GlassModal, GlassSegments, GlassToggle } from './glass';
 
 interface AppearanceStudioProps {
@@ -37,6 +45,8 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
 }) => {
   const {
     committed,
+    audioPlaying,
+    setAudioPlaying,
     previewAppearance,
     cancelPreview,
     applyAppearance,
@@ -47,13 +57,16 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
   const [themeQuery, setThemeQuery] = useState('');
   const [highlightedIdx, setHighlightedIdx] = useState(0);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const initialPlayingRef = useRef(false);
 
   useEffect(() => {
     if (open) {
       setDraft(committed);
       setDropdownOpen(false);
       setThemeQuery('');
+      initialPlayingRef.current = audioPlaying;
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, committed]);
 
   useEffect(() => {
@@ -87,7 +100,9 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
     draft.bgColor.toLowerCase() !== committed.bgColor.toLowerCase() ||
     draft.bgStyle !== committed.bgStyle ||
     draft.genMode !== committed.genMode ||
-    draft.cursorEffect !== committed.cursorEffect;
+    draft.atmosphere !== committed.atmosphere ||
+    draft.soundscape !== committed.soundscape ||
+    Math.abs(draft.audioVolume - committed.audioVolume) > 0.01;
 
   const handleSelectTheme = (themeId: string, defaultAccent: string) => {
     setDraft((prev) => ({
@@ -123,12 +138,18 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
 
   const handleCancel = () => {
     cancelPreview();
+    if (committed.soundscape === 'off' || !initialPlayingRef.current) {
+      setAudioPlaying(false);
+    }
     setDropdownOpen(false);
     onClose();
   };
 
   const handleApply = () => {
     applyAppearance(draft);
+    if (draft.soundscape === 'off') {
+      setAudioPlaying(false);
+    }
     setDropdownOpen(false);
     onClose();
     notifySuccess(
@@ -139,6 +160,7 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
 
   const handleStageReset = () => {
     setDraft(DEFAULT_APPEARANCE);
+    setAudioPlaying(false);
     setDropdownOpen(false);
     setThemeQuery('');
   };
@@ -503,24 +525,149 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
           </div>
         </div>
 
-        {/* 5. Gen Mode Toggle */}
+        {/* 5. Peaceful Atmosphere Selector (Falling Particles) */}
+        <div className="space-y-2">
+          <p className="text-xs font-medium text-slate-200 flex items-center gap-1.5">
+            <CloudRain className="h-3.5 w-3.5 text-cyan-300" />
+            Atmosphere (Particles)
+          </p>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {ATMOSPHERE_OPTIONS.map((opt) => {
+              const active = draft.atmosphere === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() =>
+                    setDraft((prev) => ({ ...prev, atmosphere: opt.id }))
+                  }
+                  className={`min-h-[46px] px-3 py-2 rounded-[16px] text-left transition cursor-pointer border ${
+                    active
+                      ? 'liquid-glass-pill-active text-white border-white/35'
+                      : 'liquid-glass-inner text-slate-200 hover:bg-white/[0.08]'
+                  }`}
+                >
+                  <p className="text-xs font-semibold leading-tight">
+                    {opt.label}
+                  </p>
+                  <p className="text-[10px] text-slate-300/80 mt-0.5 leading-snug">
+                    {opt.hint}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* 6. Built-In Peaceful Ambient Music */}
+        <div className="liquid-glass-inner rounded-[18px] p-3.5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold text-white flex items-center gap-1.5">
+                <Music2 className="h-3.5 w-3.5 text-amber-200" />
+                Peaceful Ambient Music
+              </p>
+              <p className="text-[10px] text-slate-300/75 mt-0.5">
+                Offline Web Audio soundscapes — tap to play, never auto-plays.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                unlockAmbientAudioContext();
+                if (draft.soundscape === 'off') {
+                  setDraft((prev) => ({ ...prev, soundscape: 'soft-rain' }));
+                  setAudioPlaying(true);
+                } else {
+                  setAudioPlaying(!audioPlaying);
+                }
+              }}
+              aria-label={audioPlaying ? 'Mute ambient audio' : 'Play ambient audio'}
+              className={`liquid-glass-pill min-h-[38px] px-3 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 ${
+                audioPlaying && draft.soundscape !== 'off'
+                  ? 'border-emerald-300/45 text-emerald-200'
+                  : 'text-slate-200'
+              }`}
+            >
+              {audioPlaying && draft.soundscape !== 'off' ? (
+                <>
+                  <Volume2 className="h-3.5 w-3.5" />
+                  <span>Mute</span>
+                </>
+              ) : (
+                <>
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  <span>Play</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+            {SOUNDSCAPE_OPTIONS.map((opt) => {
+              const active = draft.soundscape === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    if (opt.id === 'off') {
+                      setDraft((prev) => ({ ...prev, soundscape: 'off' }));
+                      setAudioPlaying(false);
+                    } else {
+                      unlockAmbientAudioContext();
+                      setDraft((prev) => ({ ...prev, soundscape: opt.id }));
+                      setAudioPlaying(true);
+                    }
+                  }}
+                  className={`min-h-[42px] px-2.5 py-1.5 rounded-xl text-left transition cursor-pointer border ${
+                    active
+                      ? 'liquid-glass-pill-active text-white border-white/35'
+                      : 'bg-white/[0.03] border-white/10 text-slate-200 hover:bg-white/[0.08]'
+                  }`}
+                >
+                  <p className="text-[11px] font-semibold leading-tight truncate">
+                    {opt.label}
+                  </p>
+                  <p className="text-[9.5px] text-slate-400 truncate mt-0.5">
+                    {opt.hint}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-3 pt-1">
+            <VolumeX className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              aria-label="Ambient audio volume"
+              value={Math.round(draft.audioVolume * 100)}
+              onChange={(e) =>
+                setDraft((prev) => ({
+                  ...prev,
+                  audioVolume: Number(e.target.value) / 100,
+                }))
+              }
+              className="flex-1 accent-emerald-300 cursor-pointer"
+            />
+            <span className="text-[11px] font-mono text-slate-300 tabular-nums w-9 text-right">
+              {Math.round(draft.audioVolume * 100)}%
+            </span>
+          </div>
+        </div>
+
+        {/* 7. Gen Mode Toggle */}
         <GlassToggle
           id="gen-mode-toggle"
           checked={draft.genMode}
           onChange={(genMode) => setDraft((prev) => ({ ...prev, genMode }))}
           label="Gen Mode (Ambient Motion)"
           description="Drifts floating liquid blobs & aurora layers gently (respects Reduce Motion)."
-        />
-
-        {/* 6. Theme-Reactive Cursor Effect Toggle */}
-        <GlassToggle
-          id="cursor-effect-toggle"
-          checked={draft.cursorEffect}
-          onChange={(cursorEffect) =>
-            setDraft((prev) => ({ ...prev, cursorEffect }))
-          }
-          label="Cursor Effect"
-          description="Theme-reactive spotlight halo, neon crosshair, or crisp ring on desktop pointers."
         />
 
         <p className="text-[11px] text-slate-400 flex items-center gap-1.5">

@@ -8,6 +8,44 @@ export type BackgroundStyleId =
   | 'dot-grid'
   | 'noise-grain';
 
+export type AtmosphereId =
+  | 'none'
+  | 'soft-dots'
+  | 'frost-snow'
+  | 'light-rain'
+  | 'fireflies';
+
+export type SoundscapeId =
+  | 'off'
+  | 'soft-rain'
+  | 'winter-frost'
+  | 'calm-lofi'
+  | 'forest-breeze';
+
+export const ATMOSPHERE_OPTIONS: Array<{
+  id: AtmosphereId;
+  label: string;
+  hint: string;
+}> = [
+  { id: 'none', label: 'None (Off)', hint: 'No falling particles' },
+  { id: 'soft-dots', label: 'Soft Dots', hint: 'Slow drifting bokeh orbs' },
+  { id: 'frost-snow', label: 'Frost / Snow', hint: 'Gentle swaying snowflakes' },
+  { id: 'light-rain', label: 'Light Rain', hint: 'Subtle diagonal drizzle' },
+  { id: 'fireflies', label: 'Floating Fireflies', hint: 'Calm pulsing warm dots' },
+];
+
+export const SOUNDSCAPE_OPTIONS: Array<{
+  id: SoundscapeId;
+  label: string;
+  hint: string;
+}> = [
+  { id: 'off', label: 'Off', hint: 'Silent mode' },
+  { id: 'soft-rain', label: 'Soft Rain', hint: 'Calm distant pink-noise rain' },
+  { id: 'winter-frost', label: 'Winter Frost', hint: 'Airy breeze & chime pad' },
+  { id: 'calm-lofi', label: 'Calm Lo-Fi Pad', hint: 'Warm breathing synth chords' },
+  { id: 'forest-breeze', label: 'Forest Breeze', hint: 'Gentle sweeping nature hush' },
+];
+
 export interface ThemeDefinition {
   id: string;
   name: string;

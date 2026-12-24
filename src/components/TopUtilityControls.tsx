@@ -1,7 +1,16 @@
 import React, { useState } from 'react';
-import { Eye, LogOut, Moon, Palette, Sun } from 'lucide-react';
+import {
+  Eye,
+  LogOut,
+  Moon,
+  Palette,
+  Sun,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useTheme } from '../context/ThemeContext';
+import { unlockAmbientAudioContext } from './AmbientAudio';
 import { AppearanceStudio } from './AppearanceStudio';
 import { GlassButton } from './glass';
 
@@ -14,8 +23,11 @@ export const TopUtilityControls: React.FC<TopUtilityControlsProps> = ({
   showDemoAction = true,
 }) => {
   const { isAuthenticated, isDemoMode, enterDemoMode, exitDemoMode } = useApp();
-  const { mode, toggleMode } = useTheme();
+  const { mode, toggleMode, soundscape, audioPlaying, setAudioPlaying } =
+    useTheme();
   const [appearanceOpen, setAppearanceOpen] = useState(false);
+
+  const showAudioPill = soundscape !== 'off' || audioPlaying;
 
   return (
     <>
@@ -41,6 +53,33 @@ export const TopUtilityControls: React.FC<TopUtilityControlsProps> = ({
           >
             <LogOut className="h-3.5 w-3.5" />
             <span>Exit Demo</span>
+          </GlassButton>
+        )}
+
+        {showAudioPill && (
+          <GlassButton
+            variant="pill"
+            onClick={() => {
+              if (!audioPlaying) {
+                unlockAmbientAudioContext();
+                setAudioPlaying(true);
+              } else {
+                setAudioPlaying(false);
+              }
+            }}
+            aria-label={
+              audioPlaying ? 'Mute ambient music' : 'Play ambient music'
+            }
+            title={
+              audioPlaying ? 'Mute ambient music' : 'Resume ambient music'
+            }
+            className="px-3 text-xs"
+          >
+            {audioPlaying ? (
+              <Volume2 className="h-4 w-4 text-emerald-300" />
+            ) : (
+              <VolumeX className="h-4 w-4 text-slate-400" />
+            )}
           </GlassButton>
         )}
 

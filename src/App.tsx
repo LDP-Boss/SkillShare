@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { MotionConfig } from 'motion/react';
 import { useApp } from './context/AppContext';
+import { AmbientAudio } from './components/AmbientAudio';
 import { AmbientBackdrop } from './components/AmbientBackdrop';
+import { AmbientParticles } from './components/AmbientParticles';
 import { AuthOnboarding } from './components/AuthOnboarding';
-import { CursorFollower } from './components/CursorFollower';
 import { ErrorPopupHost } from './components/ErrorPopupHost';
 import { NavigationShell } from './components/NavigationShell';
 import { PasswordRecoveryView } from './components/PasswordRecoveryView';
@@ -81,7 +82,8 @@ export const App: React.FC = () => {
   return (
     <MotionConfig reducedMotion="user">
       <AmbientBackdrop />
-      <CursorFollower />
+      <AmbientParticles />
+      <AmbientAudio />
       <ErrorPopupHost />
 
       {routeState.isNotFound ? (

@@ -8,7 +8,9 @@ import React, {
 import {
   APP_THEMES,
   GLASS_THEME_IDS,
+  type AtmosphereId,
   type BackgroundStyleId,
+  type SoundscapeId,
   type ThemeMode,
 } from '../lib/themes';
 
@@ -18,7 +20,9 @@ export interface AppearanceState {
   bgColor: string;
   bgStyle: BackgroundStyleId;
   genMode: boolean;
-  cursorEffect: boolean;
+  atmosphere: AtmosphereId;
+  soundscape: SoundscapeId;
+  audioVolume: number;
 }
 
 export const DEFAULT_APPEARANCE: AppearanceState = {
@@ -27,7 +31,9 @@ export const DEFAULT_APPEARANCE: AppearanceState = {
   bgColor: '#84a98c',
   bgStyle: 'noise-grain',
   genMode: true,
-  cursorEffect: true,
+  atmosphere: 'none',
+  soundscape: 'off',
+  audioVolume: 0.35,
 };
 
 const STORAGE_KEY = 'skillshare_appearance_v1';
@@ -40,6 +46,20 @@ const VALID_BG_STYLES = new Set<BackgroundStyleId>([
   'grid',
   'dot-grid',
   'noise-grain',
+]);
+const VALID_ATMOSPHERES = new Set<AtmosphereId>([
+  'none',
+  'soft-dots',
+  'frost-snow',
+  'light-rain',
+  'fireflies',
+]);
+const VALID_SOUNDSCAPES = new Set<SoundscapeId>([
+  'off',
+  'soft-rain',
+  'winter-frost',
+  'calm-lofi',
+  'forest-breeze',
 ]);
 
 function normalizeBgStyle(raw: unknown): BackgroundStyleId {
@@ -182,10 +202,22 @@ function readInitialAppearance(): AppearanceState {
         typeof parsed.genMode === 'boolean'
           ? parsed.genMode
           : DEFAULT_APPEARANCE.genMode,
-      cursorEffect:
-        typeof parsed.cursorEffect === 'boolean'
-          ? parsed.cursorEffect
-          : DEFAULT_APPEARANCE.cursorEffect,
+      atmosphere:
+        typeof parsed.atmosphere === 'string' &&
+        VALID_ATMOSPHERES.has(parsed.atmosphere as AtmosphereId)
+          ? (parsed.atmosphere as AtmosphereId)
+          : DEFAULT_APPEARANCE.atmosphere,
+      soundscape:
+        typeof parsed.soundscape === 'string' &&
+        VALID_SOUNDSCAPES.has(parsed.soundscape as SoundscapeId)
+          ? (parsed.soundscape as SoundscapeId)
+          : DEFAULT_APPEARANCE.soundscape,
+      audioVolume:
+        typeof parsed.audioVolume === 'number' &&
+        parsed.audioVolume >= 0 &&
+        parsed.audioVolume <= 1
+          ? parsed.audioVolume
+          : DEFAULT_APPEARANCE.audioVolume,
     };
   } catch {
     return DEFAULT_APPEARANCE;
@@ -195,13 +227,18 @@ function readInitialAppearance(): AppearanceState {
 interface ThemeContextValue extends AppearanceState {
   committed: AppearanceState;
   bgAccent: string;
+  /** Runtime playback flag — NEVER auto-plays on refresh; toggled strictly by user gesture */
+  audioPlaying: boolean;
+  setAudioPlaying: (playing: boolean) => void;
   setMode: (mode: ThemeMode) => void;
   toggleMode: () => void;
   setTheme: (themeId: string) => void;
   setBgColor: (hex: string) => void;
   setBgStyle: (style: BackgroundStyleId) => void;
   setGenMode: (enabled: boolean) => void;
-  setCursorEffect: (enabled: boolean) => void;
+  setAtmosphere: (atmosphere: AtmosphereId) => void;
+  setSoundscape: (soundscape: SoundscapeId) => void;
+  setAudioVolume: (volume: number) => void;
   previewAppearance: (draft: AppearanceState) => void;
   cancelPreview: () => void;
   applyAppearance: (next: AppearanceState) => void;
@@ -219,6 +256,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({
   const [stagedPreview, setStagedPreview] = useState<AppearanceState | null>(
     null
   );
+  const [audioPlaying, setAudioPlaying] = useState(false);
 
   const active = stagedPreview ?? committed;
 
@@ -231,6 +269,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({
       ...next,
       bgColor: normalizeHex(next.bgColor, DEFAULT_APPEARANCE.bgColor),
       bgStyle: normalizeBgStyle(next.bgStyle),
+      audioVolume: Math.max(0, Math.min(1, next.audioVolume)),
     };
     setCommitted(normalized);
     setStagedPreview(null);
@@ -289,9 +328,26 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({
     [committed, persistCommitted]
   );
 
-  const setCursorEffect = useCallback(
-    (cursorEffect: boolean) => {
-      persistCommitted({ ...committed, cursorEffect });
+  const setAtmosphere = useCallback(
+    (atmosphere: AtmosphereId) => {
+      persistCommitted({ ...committed, atmosphere });
+    },
+    [committed, persistCommitted]
+  );
+
+  const setSoundscape = useCallback(
+    (soundscape: SoundscapeId) => {
+      persistCommitted({ ...committed, soundscape });
+    },
+    [committed, persistCommitted]
+  );
+
+  const setAudioVolume = useCallback(
+    (audioVolume: number) => {
+      persistCommitted({
+        ...committed,
+        audioVolume: Math.max(0, Math.min(1, audioVolume)),
+      });
     },
     [committed, persistCommitted]
   );
@@ -313,6 +369,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 
   const resetToDefault = useCallback(() => {
+    setAudioPlaying(false);
     persistCommitted(DEFAULT_APPEARANCE);
   }, [persistCommitted]);
 
@@ -322,13 +379,17 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({
         ...active,
         bgAccent: active.bgColor,
         committed,
+        audioPlaying,
+        setAudioPlaying,
         setMode,
         toggleMode,
         setTheme,
         setBgColor,
         setBgStyle,
         setGenMode,
-        setCursorEffect,
+        setAtmosphere,
+        setSoundscape,
+        setAudioVolume,
         previewAppearance,
         cancelPreview,
         applyAppearance,
