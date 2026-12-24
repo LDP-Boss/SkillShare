@@ -85,7 +85,9 @@ export const NavigationShell: React.FC<{ children: React.ReactNode }> = ({
                     whileTap={{ scale: 0.97 }}
                     type="button"
                     onClick={() => setActiveTab(item.id)}
-                    className={`relative w-full min-h-[44px] px-4 rounded-full flex items-center gap-3 text-sm font-medium transition cursor-pointer ${
+                    aria-pressed={active}
+                    aria-label={`${item.label}${item.id === 'messages' && unreadCount > 0 ? `, ${unreadCount} unread` : ''}`}
+                    className={`relative w-full min-h-[44px} px-4 rounded-full flex items-center gap-3 text-sm font-medium transition cursor-pointer ${
                       active
                         ? 'text-white'
                         : 'text-slate-300/80 hover:text-white hover:bg-white/[0.04]'
@@ -246,7 +248,9 @@ export const NavigationShell: React.FC<{ children: React.ReactNode }> = ({
                 whileTap={{ scale: 0.97 }}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`relative min-h-[48px] rounded-full flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition cursor-pointer ${
+                aria-pressed={active}
+                aria-label={`${item.label}${item.id === 'messages' && unreadCount > 0 ? `, ${unreadCount} unread` : ''}`}
+                className={`relative min-h-[48px]} rounded-full flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition cursor-pointer ${
                   active ? 'text-white' : 'text-slate-300/75 hover:text-white'
                 }`}
               >
