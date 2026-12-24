@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -6,8 +6,10 @@ import {
   Moon,
   Palette,
   RotateCcw,
+  Search,
   Sparkles,
   Sun,
+  X,
 } from 'lucide-react';
 import {
   DEFAULT_APPEARANCE,
@@ -20,6 +22,7 @@ import {
   APP_THEMES,
   BACKGROUND_STYLES,
   PRESET_BG_ACCENTS,
+  filterThemesByQuery,
 } from '../lib/themes';
 import { GlassButton, GlassModal, GlassSegments, GlassToggle } from './glass';
 
@@ -41,20 +44,37 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
 
   const [draft, setDraft] = useState<AppearanceState>(committed);
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [themeQuery, setThemeQuery] = useState('');
+  const [highlightedIdx, setHighlightedIdx] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Sync draft with committed values whenever the studio opens
   useEffect(() => {
     if (open) {
       setDraft(committed);
       setDropdownOpen(false);
+      setThemeQuery('');
     }
   }, [open, committed]);
 
-  // Live-preview the staged draft on the page while open (without persisting)
   useEffect(() => {
     if (!open) return;
     previewAppearance(draft);
   }, [draft, open, previewAppearance]);
+
+  useEffect(() => {
+    if (dropdownOpen) {
+      setHighlightedIdx(0);
+      const id = setTimeout(() => {
+        searchInputRef.current?.focus();
+      }, 40);
+      return () => clearTimeout(id);
+    }
+  }, [dropdownOpen]);
+
+  const filteredThemes = useMemo(
+    () => filterThemesByQuery(themeQuery),
+    [themeQuery]
+  );
 
   const activeThemeDef =
     APP_THEMES.find((t) => t.id === draft.theme) || APP_THEMES[0];
@@ -67,6 +87,38 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
     draft.bgColor.toLowerCase() !== committed.bgColor.toLowerCase() ||
     draft.bgStyle !== committed.bgStyle ||
     draft.genMode !== committed.genMode;
+
+  const handleSelectTheme = (themeId: string, defaultAccent: string) => {
+    setDraft((prev) => ({
+      ...prev,
+      theme: themeId,
+      bgColor: defaultAccent,
+    }));
+    setDropdownOpen(false);
+    setThemeQuery('');
+  };
+
+  const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!filteredThemes.length) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setHighlightedIdx((idx) => (idx + 1) % filteredThemes.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setHighlightedIdx(
+        (idx) => (idx - 1 + filteredThemes.length) % filteredThemes.length
+      );
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const target = filteredThemes[highlightedIdx] || filteredThemes[0];
+      if (target) {
+        handleSelectTheme(target.id, target.defaultAccent);
+      }
+    } else if (e.key === 'Escape') {
+      e.stopPropagation();
+      setDropdownOpen(false);
+    }
+  };
 
   const handleCancel = () => {
     cancelPreview();
@@ -87,6 +139,7 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
   const handleStageReset = () => {
     setDraft(DEFAULT_APPEARANCE);
     setDropdownOpen(false);
+    setThemeQuery('');
   };
 
   return (
@@ -94,7 +147,7 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
       open={open}
       onClose={handleCancel}
       title="Appearance Studio"
-      subtitle="Preview changes live, then tap Apply to save across your workspace."
+      subtitle="Preview full-page themes, background layers, and colors live before applying."
       footer={
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <button
@@ -127,7 +180,7 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
       }
     >
       <div className="space-y-5">
-        {/* Live Mini-Preview Card showing synced --bg-base, --bg-surface & --bg-accent */}
+        {/* Live Mini-Preview Card */}
         <div
           className="rounded-[18px] p-3.5 border transition-colors duration-200 space-y-2.5"
           style={{
@@ -138,9 +191,14 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
                 : 'rgba(255, 255, 255, 0.16)',
             backgroundImage:
               draft.bgStyle === 'dot-grid'
-                ? `radial-gradient(${previewTokens.bgAccent}55 1px, transparent 1px)`
-                : `radial-gradient(circle at top right, ${previewTokens.bgAccent}33, transparent 70%)`,
-            backgroundSize: draft.bgStyle === 'dot-grid' ? '14px 14px' : undefined,
+                ? `radial-gradient(${previewTokens.bgAccent}77 1.25px, transparent 1.25px)`
+                : draft.bgStyle === 'grid'
+                  ? `linear-gradient(to right, ${previewTokens.bgAccent}33 1px, transparent 1px), linear-gradient(to bottom, ${previewTokens.bgAccent}33 1px, transparent 1px)`
+                  : `radial-gradient(circle at top right, ${previewTokens.bgAccent}44, transparent 70%)`,
+            backgroundSize:
+              draft.bgStyle === 'dot-grid' || draft.bgStyle === 'grid'
+                ? '16px 16px'
+                : undefined,
           }}
         >
           <div className="flex items-center justify-between gap-2">
@@ -171,8 +229,8 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
               backgroundColor: previewTokens.bgSurface,
               borderColor:
                 draft.mode === 'light'
-                  ? 'rgba(15, 23, 42, 0.1)'
-                  : 'rgba(255, 255, 255, 0.14)',
+                  ? 'rgba(15, 23, 42, 0.12)'
+                  : 'rgba(255, 255, 255, 0.16)',
             }}
           >
             <div className="min-w-0">
@@ -180,14 +238,15 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
                 className="text-xs font-semibold truncate"
                 style={{ color: draft.mode === 'light' ? '#0f172a' : '#ffffff' }}
               >
-                Sample Skill Card
+                {activeThemeDef.isGlass ? 'Translucent Glass Surface' : 'Solid Styled Surface'}
               </p>
               <p
                 className="text-[11px] truncate"
                 style={{ color: draft.mode === 'light' ? '#475569' : '#cbd5e1' }}
               >
-                2× Credits · {draft.mode === 'light' ? 'Light' : 'Dark'} ·{' '}
-                {BACKGROUND_STYLES.find((s) => s.id === draft.bgStyle)?.label}
+                {draft.mode === 'light' ? 'Light' : 'Dark'} ·{' '}
+                {BACKGROUND_STYLES.find((s) => s.id === draft.bgStyle)?.label} ·{' '}
+                {activeThemeDef.category}
               </p>
             </div>
             <span
@@ -220,7 +279,7 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
           />
         </div>
 
-        {/* 2. All 30 Themes Dropdown */}
+        {/* 2. Searchable, Popularity-Sorted 30-Theme Dropdown */}
         <div className="space-y-2 relative">
           <div className="flex items-center justify-between gap-2">
             <label
@@ -228,10 +287,10 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
               className="text-xs font-medium text-slate-200 flex items-center gap-1.5"
             >
               <Palette className="h-3.5 w-3.5 text-amber-200" />
-              UI Theme ({APP_THEMES.length} Presets)
+              UI Theme ({APP_THEMES.length} Popularity-Sorted)
             </label>
             <span className="text-[11px] font-mono text-slate-400">
-              {activeThemeDef.category}
+              {activeThemeDef.isGlass ? 'Glass Blur' : activeThemeDef.category}
             </span>
           </div>
 
@@ -263,56 +322,94 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
           </button>
 
           {dropdownOpen && (
-            <div
-              role="listbox"
-              aria-label="30 UI Themes"
-              className="liquid-glass rounded-[18px] p-1.5 max-h-60 overflow-y-auto space-y-1 z-20"
-            >
-              {APP_THEMES.map((item) => {
-                const selected = item.id === draft.theme;
-                return (
+            <div className="liquid-glass rounded-[18px] p-2 space-y-2 z-20">
+              {/* Live Prefix-Ranked Search Input */}
+              <div className="relative">
+                <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={themeQuery}
+                  onChange={(e) => {
+                    setThemeQuery(e.target.value);
+                    setHighlightedIdx(0);
+                  }}
+                  onKeyDown={handleSearchKeyDown}
+                  placeholder="Search themes (e.g. g, neo, cyber)..."
+                  aria-label="Search 30 UI themes"
+                  className="liquid-glass-inner w-full min-h-[40px] pl-9 pr-9 rounded-xl text-xs text-white placeholder:text-slate-400/75"
+                />
+                {themeQuery && (
                   <button
-                    key={item.id}
                     type="button"
-                    role="option"
-                    aria-selected={selected}
                     onClick={() => {
-                      setDraft((prev) => ({
-                        ...prev,
-                        theme: item.id,
-                        bgColor: item.defaultAccent,
-                      }));
-                      setDropdownOpen(false);
+                      setThemeQuery('');
+                      searchInputRef.current?.focus();
                     }}
-                    className={`w-full min-h-[40px] px-3 rounded-xl flex items-center justify-between gap-2 text-xs transition cursor-pointer ${
-                      selected
-                        ? 'liquid-glass-pill-active text-white font-semibold'
-                        : 'text-slate-200 hover:bg-white/[0.08]'
-                    }`}
+                    aria-label="Clear theme search"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[32px] min-w-[32px] rounded-lg flex items-center justify-center text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
                   >
-                    <span className="flex items-center gap-2.5 min-w-0">
-                      <span className="flex items-center -space-x-1 shrink-0">
-                        {item.previewSwatches.map((hex, i) => (
-                          <span
-                            key={i}
-                            className="h-3 w-3 rounded-full border border-white/30"
-                            style={{ backgroundColor: hex }}
-                          />
-                        ))}
-                      </span>
-                      <span className="truncate">{item.name}</span>
-                    </span>
-                    <span className="flex items-center gap-2 shrink-0">
-                      <span className="text-[10px] font-mono text-slate-400">
-                        {item.category}
-                      </span>
-                      {selected && (
-                        <Check className="h-3.5 w-3.5 text-emerald-300" />
-                      )}
-                    </span>
+                    <X className="h-3.5 w-3.5" />
                   </button>
-                );
-              })}
+                )}
+              </div>
+
+              <div
+                role="listbox"
+                aria-label="Searchable 30 UI Themes"
+                className="max-h-60 overflow-y-auto overscroll-contain space-y-1 pr-0.5"
+              >
+                {filteredThemes.length === 0 ? (
+                  <p className="text-xs text-slate-400 text-center py-4">
+                    No themes match &ldquo;{themeQuery}&rdquo;
+                  </p>
+                ) : (
+                  filteredThemes.map((item, idx) => {
+                    const selected = item.id === draft.theme;
+                    const highlighted = idx === highlightedIdx;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        onMouseEnter={() => setHighlightedIdx(idx)}
+                        onClick={() =>
+                          handleSelectTheme(item.id, item.defaultAccent)
+                        }
+                        className={`w-full min-h-[40px] px-3 rounded-xl flex items-center justify-between gap-2 text-xs transition cursor-pointer ${
+                          selected
+                            ? 'liquid-glass-pill-active text-white font-semibold'
+                            : highlighted
+                              ? 'bg-white/[0.08] text-white'
+                              : 'text-slate-200 hover:bg-white/[0.06]'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <span className="flex items-center -space-x-1 shrink-0">
+                            {item.previewSwatches.map((hex, i) => (
+                              <span
+                                key={i}
+                                className="h-3 w-3 rounded-full border border-white/30"
+                                style={{ backgroundColor: hex }}
+                              />
+                            ))}
+                          </span>
+                          <span className="truncate">{item.name}</span>
+                        </span>
+                        <span className="flex items-center gap-2 shrink-0">
+                          <span className="text-[10px] font-mono text-slate-400">
+                            {item.category}
+                          </span>
+                          {selected && (
+                            <Check className="h-3.5 w-3.5 text-emerald-300" />
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
             </div>
           )}
         </div>
@@ -387,7 +484,7 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
                   onClick={() =>
                     setDraft((prev) => ({ ...prev, bgStyle: styleOpt.id }))
                   }
-                  className={`min-h-[44px] px-3 py-2 rounded-[16px] text-left transition cursor-pointer border ${
+                  className={`min-h-[48px] px-3 py-2 rounded-[16px] text-left transition cursor-pointer border ${
                     active
                       ? 'liquid-glass-pill-active text-white border-white/35'
                       : 'liquid-glass-inner text-slate-200 hover:bg-white/[0.08]'
@@ -396,7 +493,7 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
                   <p className="text-xs font-semibold leading-tight">
                     {styleOpt.label}
                   </p>
-                  <p className="text-[10px] text-slate-300/75 mt-0.5">
+                  <p className="text-[10px] text-slate-300/80 mt-0.5 leading-snug">
                     {styleOpt.hint}
                   </p>
                 </button>
@@ -411,12 +508,12 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
           checked={draft.genMode}
           onChange={(genMode) => setDraft((prev) => ({ ...prev, genMode }))}
           label="Gen Mode (Ambient Motion)"
-          description="Subtle generative glow & mesh drift behind glass panels (respects Reduce Motion)."
+          description="Drifts floating liquid blobs & aurora layers gently (respects Reduce Motion)."
         />
 
         <p className="text-[11px] text-slate-400 flex items-center gap-1.5">
           <Sparkles className="h-3.5 w-3.5 text-amber-200 shrink-0" />
-          Changes stay staged until you click Apply.
+          Changes are staged live. Tap Apply below to save.
         </p>
       </div>
     </GlassModal>

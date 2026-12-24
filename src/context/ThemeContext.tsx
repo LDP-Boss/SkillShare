@@ -7,6 +7,7 @@ import React, {
 } from 'react';
 import {
   APP_THEMES,
+  GLASS_THEME_IDS,
   type BackgroundStyleId,
   type ThemeMode,
 } from '../lib/themes';
@@ -32,12 +33,21 @@ const STORAGE_KEY = 'skillshare_appearance_v1';
 const VALID_THEME_IDS = new Set(APP_THEMES.map((t) => t.id));
 const VALID_BG_STYLES = new Set<BackgroundStyleId>([
   'solid',
-  'subtle-gradient',
+  'liquid',
   'mesh-aurora',
+  'grid',
   'dot-grid',
   'noise-grain',
-  'animated-glow',
 ]);
+
+function normalizeBgStyle(raw: unknown): BackgroundStyleId {
+  if (raw === 'animated-glow') return 'liquid';
+  if (raw === 'subtle-gradient') return 'mesh-aurora';
+  if (typeof raw === 'string' && VALID_BG_STYLES.has(raw as BackgroundStyleId)) {
+    return raw as BackgroundStyleId;
+  }
+  return DEFAULT_APPEARANCE.bgStyle;
+}
 
 function normalizeHex(hex: string | undefined, fallback: string): string {
   if (typeof hex === 'string' && /^#[0-9a-fA-F]{6}$/.test(hex)) {
@@ -83,24 +93,50 @@ export function deriveAppearanceTokens(appearance: AppearanceState): {
   bgBase: string;
   bgSurface: string;
   bgAccent: string;
+  isGlass: boolean;
 } {
   const themeDef = APP_THEMES.find((t) => t.id === appearance.theme);
   const accent = normalizeHex(appearance.bgColor, DEFAULT_APPEARANCE.bgColor);
   const isLight = appearance.mode === 'light';
+  const isGlass = GLASS_THEME_IDS.has(appearance.theme);
   const darkAnchor = themeDef?.previewSwatches[0] || '#0B0D10';
 
-  if (isLight) {
+  if (appearance.theme === 'neumorphism') {
+    const neuBase = isLight ? '#e4e9f0' : '#1b1f27';
+    const bgBase = mixHex(neuBase, accent, isLight ? 0.08 : 0.1);
     return {
-      bgBase: mixHex('#eef3f8', accent, 0.09),
-      bgSurface: mixRgba('#ffffff', accent, 0.06, 0.84),
+      bgBase,
+      bgSurface: bgBase,
       bgAccent: accent,
+      isGlass: false,
     };
   }
 
+  if (isLight) {
+    const lightAnchor =
+      appearance.theme === 'neobrutalism'
+        ? '#fef9c3'
+        : appearance.theme === 'minimalist-luxury-ui' ||
+            appearance.theme === 'editorial-minimalism'
+          ? '#faf7f2'
+          : '#eef2f7';
+    const bgBase = mixHex(lightAnchor, accent, 0.1);
+    const bgSurface = isGlass
+      ? mixRgba('#ffffff', accent, 0.05, 0.72)
+      : mixHex('#ffffff', accent, 0.06);
+    return { bgBase, bgSurface, bgAccent: accent, isGlass };
+  }
+
+  const bgBase = mixHex(darkAnchor, accent, 0.14);
+  const bgSurface = isGlass
+    ? mixRgba('#ffffff', accent, 0.12, 0.07)
+    : mixHex(darkAnchor, accent, 0.22);
+
   return {
-    bgBase: mixHex(darkAnchor, accent, 0.14),
-    bgSurface: mixRgba(darkAnchor, accent, 0.12, 0.78),
+    bgBase,
+    bgSurface,
     bgAccent: accent,
+    isGlass,
   };
 }
 
@@ -139,10 +175,7 @@ function readInitialAppearance(): AppearanceState {
         parsed.bgColor || parsed.bgAccent,
         DEFAULT_APPEARANCE.bgColor
       ),
-      bgStyle:
-        parsed.bgStyle && VALID_BG_STYLES.has(parsed.bgStyle)
-          ? parsed.bgStyle
-          : DEFAULT_APPEARANCE.bgStyle,
+      bgStyle: normalizeBgStyle(parsed.bgStyle),
       genMode:
         typeof parsed.genMode === 'boolean'
           ? parsed.genMode
@@ -154,9 +187,7 @@ function readInitialAppearance(): AppearanceState {
 }
 
 interface ThemeContextValue extends AppearanceState {
-  /** Committed appearance persisted in localStorage */
   committed: AppearanceState;
-  /** Currently active look (either staged preview if open, or committed) */
   bgAccent: string;
   setMode: (mode: ThemeMode) => void;
   toggleMode: () => void;
@@ -192,6 +223,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({
     const normalized: AppearanceState = {
       ...next,
       bgColor: normalizeHex(next.bgColor, DEFAULT_APPEARANCE.bgColor),
+      bgStyle: normalizeBgStyle(next.bgStyle),
     };
     setCommitted(normalized);
     setStagedPreview(null);
