@@ -3,7 +3,8 @@ import { useReducedMotion } from 'motion/react';
 import { useTheme } from '../context/ThemeContext';
 
 export const AmbientBackdrop: React.FC = () => {
-  const { mode, bgAccent, bgStyle, genMode } = useTheme();
+  const { mode, bgColor, bgStyle, genMode } = useTheme();
+  const bgAccent = bgColor;
   const prefersReducedMotion = useReducedMotion();
   const animate = genMode && !prefersReducedMotion;
 
@@ -38,7 +39,7 @@ export const AmbientBackdrop: React.FC = () => {
   return (
     <div
       className="fixed inset-0 -z-10 overflow-hidden pointer-events-none transition-colors duration-300"
-      style={{ backgroundColor: 'var(--canvas-bg)' }}
+      style={{ backgroundColor: 'var(--bg-base, var(--canvas-bg))' }}
       aria-hidden="true"
     >
       {/* Subtle Gradient Wash bound to --app-bg-accent */}

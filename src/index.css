@@ -2,8 +2,11 @@
 @custom-variant dark (&:where(.dark, .dark *, [data-mode="dark"], [data-mode="dark"] *));
 
 :root {
-  --canvas-bg: #0B0D10;
-  --app-bg-accent: #84a98c;
+  --bg-base: #0B0D10;
+  --bg-surface: rgba(16, 19, 24, 0.78);
+  --bg-accent: #84a98c;
+  --canvas-bg: var(--bg-base);
+  --app-bg-accent: var(--bg-accent);
   --theme-orb-1: #94a3b8;
   --theme-orb-2: #84a98c;
   --theme-orb-3: #d9b382;
@@ -367,7 +370,7 @@ html,
 body,
 #root {
   min-height: 100dvh;
-  background-color: var(--canvas-bg);
+  background-color: var(--bg-base, var(--canvas-bg));
   color: var(--text-primary);
   font-family: var(--font-sans);
   overscroll-behavior-y: contain;
@@ -599,8 +602,12 @@ select.liquid-glass-inner option {
   color: #be123c;
 }
 
+.bg-slate-900\/80 {
+  background-color: var(--bg-surface, rgba(15, 23, 42, 0.8));
+}
+
 [data-mode="light"] .bg-slate-900\/80 {
-  background-color: rgba(255, 255, 255, 0.84) !important;
+  background-color: var(--bg-surface, rgba(255, 255, 255, 0.84)) !important;
   border-color: rgba(15, 23, 42, 0.10) !important;
 }
 

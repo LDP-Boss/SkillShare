@@ -1,14 +1,21 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Check,
   ChevronDown,
+  Eye,
   Moon,
   Palette,
   RotateCcw,
   Sparkles,
   Sun,
 } from 'lucide-react';
-import { useTheme } from '../context/ThemeContext';
+import {
+  DEFAULT_APPEARANCE,
+  deriveAppearanceTokens,
+  useTheme,
+  type AppearanceState,
+} from '../context/ThemeContext';
+import { notifySuccess } from '../lib/errors';
 import {
   APP_THEMES,
   BACKGROUND_STYLES,
@@ -26,39 +33,178 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
   onClose,
 }) => {
   const {
-    mode,
-    setMode,
-    theme,
-    setTheme,
-    bgAccent,
-    setBgAccent,
-    bgStyle,
-    setBgStyle,
-    genMode,
-    setGenMode,
-    resetToDefault,
+    committed,
+    previewAppearance,
+    cancelPreview,
+    applyAppearance,
   } = useTheme();
 
+  const [draft, setDraft] = useState<AppearanceState>(committed);
   const [dropdownOpen, setDropdownOpen] = useState(false);
 
+  // Sync draft with committed values whenever the studio opens
+  useEffect(() => {
+    if (open) {
+      setDraft(committed);
+      setDropdownOpen(false);
+    }
+  }, [open, committed]);
+
+  // Live-preview the staged draft on the page while open (without persisting)
+  useEffect(() => {
+    if (!open) return;
+    previewAppearance(draft);
+  }, [draft, open, previewAppearance]);
+
   const activeThemeDef =
-    APP_THEMES.find((t) => t.id === theme) || APP_THEMES[0];
+    APP_THEMES.find((t) => t.id === draft.theme) || APP_THEMES[0];
+
+  const previewTokens = deriveAppearanceTokens(draft);
+
+  const hasChanges =
+    draft.mode !== committed.mode ||
+    draft.theme !== committed.theme ||
+    draft.bgColor.toLowerCase() !== committed.bgColor.toLowerCase() ||
+    draft.bgStyle !== committed.bgStyle ||
+    draft.genMode !== committed.genMode;
+
+  const handleCancel = () => {
+    cancelPreview();
+    setDropdownOpen(false);
+    onClose();
+  };
+
+  const handleApply = () => {
+    applyAppearance(draft);
+    setDropdownOpen(false);
+    onClose();
+    notifySuccess(
+      'Appearance updated',
+      `${activeThemeDef.name} (${draft.mode === 'light' ? 'Light' : 'Dark'}) applied.`
+    );
+  };
+
+  const handleStageReset = () => {
+    setDraft(DEFAULT_APPEARANCE);
+    setDropdownOpen(false);
+  };
 
   return (
     <GlassModal
       open={open}
-      onClose={onClose}
+      onClose={handleCancel}
       title="Appearance Studio"
-      subtitle="Customize theme preset, backdrop color, glass texture, and light/dark mode."
+      subtitle="Preview changes live, then tap Apply to save across your workspace."
+      footer={
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <button
+            type="button"
+            onClick={handleStageReset}
+            className="min-h-[44px] px-2.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white inline-flex items-center gap-1.5 transition cursor-pointer"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span>Reset to Default</span>
+          </button>
+
+          <div className="flex items-center gap-2 ml-auto">
+            <GlassButton
+              variant="pill"
+              onClick={handleCancel}
+              className="px-4 text-xs"
+            >
+              Cancel
+            </GlassButton>
+            <GlassButton
+              variant="primary"
+              onClick={handleApply}
+              className="px-5 text-xs"
+            >
+              <Check className="h-3.5 w-3.5" />
+              <span>{hasChanges ? 'Apply Changes' : 'Apply'}</span>
+            </GlassButton>
+          </div>
+        </div>
+      }
     >
       <div className="space-y-5">
+        {/* Live Mini-Preview Card showing synced --bg-base, --bg-surface & --bg-accent */}
+        <div
+          className="rounded-[18px] p-3.5 border transition-colors duration-200 space-y-2.5"
+          style={{
+            backgroundColor: previewTokens.bgBase,
+            borderColor:
+              draft.mode === 'light'
+                ? 'rgba(15, 23, 42, 0.14)'
+                : 'rgba(255, 255, 255, 0.16)',
+            backgroundImage:
+              draft.bgStyle === 'dot-grid'
+                ? `radial-gradient(${previewTokens.bgAccent}55 1px, transparent 1px)`
+                : `radial-gradient(circle at top right, ${previewTokens.bgAccent}33, transparent 70%)`,
+            backgroundSize: draft.bgStyle === 'dot-grid' ? '14px 14px' : undefined,
+          }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span
+              className="text-[10px] font-mono uppercase tracking-wider inline-flex items-center gap-1"
+              style={{
+                color: draft.mode === 'light' ? '#334155' : '#cbd5e1',
+              }}
+            >
+              <Eye className="h-3 w-3" />
+              Live Preview {hasChanges ? '· Unsaved Draft' : '· Saved'}
+            </span>
+            <span
+              className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold"
+              style={{
+                backgroundColor: `${previewTokens.bgAccent}29`,
+                color: draft.mode === 'light' ? '#0f172a' : '#f8fafc',
+                border: `1px solid ${previewTokens.bgAccent}66`,
+              }}
+            >
+              {activeThemeDef.name}
+            </span>
+          </div>
+
+          <div
+            className="rounded-xl p-2.5 flex items-center justify-between gap-3 border"
+            style={{
+              backgroundColor: previewTokens.bgSurface,
+              borderColor:
+                draft.mode === 'light'
+                  ? 'rgba(15, 23, 42, 0.1)'
+                  : 'rgba(255, 255, 255, 0.14)',
+            }}
+          >
+            <div className="min-w-0">
+              <p
+                className="text-xs font-semibold truncate"
+                style={{ color: draft.mode === 'light' ? '#0f172a' : '#ffffff' }}
+              >
+                Sample Skill Card
+              </p>
+              <p
+                className="text-[11px] truncate"
+                style={{ color: draft.mode === 'light' ? '#475569' : '#cbd5e1' }}
+              >
+                2× Credits · {draft.mode === 'light' ? 'Light' : 'Dark'} ·{' '}
+                {BACKGROUND_STYLES.find((s) => s.id === draft.bgStyle)?.label}
+              </p>
+            </div>
+            <span
+              className="h-6 w-6 rounded-full shrink-0 border border-white/30 shadow-sm"
+              style={{ backgroundColor: previewTokens.bgAccent }}
+              title={`Accent: ${previewTokens.bgAccent}`}
+            />
+          </div>
+        </div>
+
         {/* 1. Light / Dark Mode Switch */}
         <div className="space-y-2">
           <p className="text-xs font-medium text-slate-200">Color Mode</p>
           <GlassSegments
             layoutId="appearanceColorMode"
-            value={mode}
-            onChange={setMode}
+            value={draft.mode}
+            onChange={(mode) => setDraft((prev) => ({ ...prev, mode }))}
             options={[
               {
                 id: 'dark',
@@ -123,7 +269,7 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
               className="liquid-glass rounded-[18px] p-1.5 max-h-60 overflow-y-auto space-y-1 z-20"
             >
               {APP_THEMES.map((item) => {
-                const selected = item.id === theme;
+                const selected = item.id === draft.theme;
                 return (
                   <button
                     key={item.id}
@@ -131,7 +277,11 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
                     role="option"
                     aria-selected={selected}
                     onClick={() => {
-                      setTheme(item.id);
+                      setDraft((prev) => ({
+                        ...prev,
+                        theme: item.id,
+                        bgColor: item.defaultAccent,
+                      }));
                       setDropdownOpen(false);
                     }}
                     className={`w-full min-h-[40px] px-3 rounded-xl flex items-center justify-between gap-2 text-xs transition cursor-pointer ${
@@ -174,14 +324,14 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
               Background Color Palette
             </p>
             <span className="text-[11px] font-mono text-slate-300 tabular-nums uppercase">
-              {bgAccent}
+              {draft.bgColor}
             </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
             {PRESET_BG_ACCENTS.map((swatch) => {
               const selected =
-                bgAccent.toLowerCase() === swatch.hex.toLowerCase();
+                draft.bgColor.toLowerCase() === swatch.hex.toLowerCase();
               return (
                 <button
                   key={swatch.hex}
@@ -189,7 +339,9 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
                   title={swatch.label}
                   aria-label={`Select ${swatch.label} background color`}
                   aria-pressed={selected}
-                  onClick={() => setBgAccent(swatch.hex)}
+                  onClick={() =>
+                    setDraft((prev) => ({ ...prev, bgColor: swatch.hex }))
+                  }
                   className={`h-9 w-9 rounded-full transition cursor-pointer flex items-center justify-center ${
                     selected
                       ? 'ring-2 ring-white ring-offset-2 ring-offset-black/40 scale-105'
@@ -211,8 +363,10 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
               <input
                 type="color"
                 aria-label="Pick custom background accent color"
-                value={bgAccent}
-                onChange={(e) => setBgAccent(e.target.value)}
+                value={draft.bgColor}
+                onChange={(e) =>
+                  setDraft((prev) => ({ ...prev, bgColor: e.target.value }))
+                }
                 className="h-5 w-5 rounded-full border-0 bg-transparent cursor-pointer p-0"
               />
               <span>Custom</span>
@@ -225,12 +379,14 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
           <p className="text-xs font-medium text-slate-200">Background Style</p>
           <div className="grid grid-cols-2 gap-2">
             {BACKGROUND_STYLES.map((styleOpt) => {
-              const active = bgStyle === styleOpt.id;
+              const active = draft.bgStyle === styleOpt.id;
               return (
                 <button
                   key={styleOpt.id}
                   type="button"
-                  onClick={() => setBgStyle(styleOpt.id)}
+                  onClick={() =>
+                    setDraft((prev) => ({ ...prev, bgStyle: styleOpt.id }))
+                  }
                   className={`min-h-[44px] px-3 py-2 rounded-[16px] text-left transition cursor-pointer border ${
                     active
                       ? 'liquid-glass-pill-active text-white border-white/35'
@@ -252,28 +408,16 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
         {/* 5. Gen Mode Toggle */}
         <GlassToggle
           id="gen-mode-toggle"
-          checked={genMode}
-          onChange={setGenMode}
+          checked={draft.genMode}
+          onChange={(genMode) => setDraft((prev) => ({ ...prev, genMode }))}
           label="Gen Mode (Ambient Motion)"
           description="Subtle generative glow & mesh drift behind glass panels (respects Reduce Motion)."
         />
 
-        {/* 6. Reset to Default */}
-        <div className="pt-2 border-t border-white/12 flex items-center justify-between gap-3">
-          <span className="text-[11px] text-slate-400 flex items-center gap-1.5">
-            <Sparkles className="h-3.5 w-3.5 text-amber-200" />
-            Saved automatically
-          </span>
-
-          <GlassButton
-            variant="pill"
-            onClick={resetToDefault}
-            className="px-4 text-xs"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            Reset to Default
-          </GlassButton>
-        </div>
+        <p className="text-[11px] text-slate-400 flex items-center gap-1.5">
+          <Sparkles className="h-3.5 w-3.5 text-amber-200 shrink-0" />
+          Changes stay staged until you click Apply.
+        </p>
       </div>
     </GlassModal>
   );
