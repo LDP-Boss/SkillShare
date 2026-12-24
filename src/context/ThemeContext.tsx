@@ -18,6 +18,7 @@ export interface AppearanceState {
   bgColor: string;
   bgStyle: BackgroundStyleId;
   genMode: boolean;
+  cursorEffect: boolean;
 }
 
 export const DEFAULT_APPEARANCE: AppearanceState = {
@@ -26,6 +27,7 @@ export const DEFAULT_APPEARANCE: AppearanceState = {
   bgColor: '#84a98c',
   bgStyle: 'noise-grain',
   genMode: true,
+  cursorEffect: true,
 };
 
 const STORAGE_KEY = 'skillshare_appearance_v1';
@@ -180,6 +182,10 @@ function readInitialAppearance(): AppearanceState {
         typeof parsed.genMode === 'boolean'
           ? parsed.genMode
           : DEFAULT_APPEARANCE.genMode,
+      cursorEffect:
+        typeof parsed.cursorEffect === 'boolean'
+          ? parsed.cursorEffect
+          : DEFAULT_APPEARANCE.cursorEffect,
     };
   } catch {
     return DEFAULT_APPEARANCE;
@@ -195,6 +201,7 @@ interface ThemeContextValue extends AppearanceState {
   setBgColor: (hex: string) => void;
   setBgStyle: (style: BackgroundStyleId) => void;
   setGenMode: (enabled: boolean) => void;
+  setCursorEffect: (enabled: boolean) => void;
   previewAppearance: (draft: AppearanceState) => void;
   cancelPreview: () => void;
   applyAppearance: (next: AppearanceState) => void;
@@ -282,6 +289,13 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({
     [committed, persistCommitted]
   );
 
+  const setCursorEffect = useCallback(
+    (cursorEffect: boolean) => {
+      persistCommitted({ ...committed, cursorEffect });
+    },
+    [committed, persistCommitted]
+  );
+
   const previewAppearance = useCallback((draft: AppearanceState) => {
     setStagedPreview(draft);
   }, []);
@@ -314,6 +328,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({
         setBgColor,
         setBgStyle,
         setGenMode,
+        setCursorEffect,
         previewAppearance,
         cancelPreview,
         applyAppearance,

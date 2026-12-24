@@ -164,7 +164,7 @@ export const AuthOnboarding: React.FC = () => {
     setAuthSuccess(null);
     const target = (otpEmail || email).trim();
     if (!target) {
-      setAuthError('Enter your email address to receive a 6-digit login code.');
+      setAuthError('Enter your email address to receive a verification code.');
       return;
     }
     setOtpEmail(target);
@@ -175,7 +175,7 @@ export const AuthOnboarding: React.FC = () => {
       setOtpDigits(['', '', '', '', '', '']);
       setOtpStep('verify');
       setResendCooldown(60);
-      setAuthSuccess(`Sent a 6-digit verification code to ${target}.`);
+      setAuthSuccess(`Sent a verification code to ${target}.`);
     }
   };
 
@@ -186,7 +186,7 @@ export const AuthOnboarding: React.FC = () => {
       return;
     }
     if (!/^\d{6}$/.test(code)) {
-      setAuthError('Please enter all 6 digits from your email.');
+      setAuthError('Please enter your complete verification code.');
       return;
     }
     setAuthError(null);
@@ -195,7 +195,9 @@ export const AuthOnboarding: React.FC = () => {
     const ok = await verifyEmailOtp(target, code);
     setBusy(false);
     if (!ok) {
-      setAuthError('Invalid or expired 6-digit code. Please check or resend.');
+      setAuthError(
+        'Invalid or expired verification code. Please check or resend.'
+      );
     }
   };
 
@@ -585,7 +587,7 @@ export const AuthOnboarding: React.FC = () => {
                         className="w-full px-4 text-xs font-medium"
                       >
                         <KeyRound className="h-3.5 w-3.5 text-amber-200" />
-                        Sign in with 6-Digit Email Code
+                        Sign in with verification code
                       </GlassButton>
 
                       {showEmailOtp && (
@@ -593,7 +595,7 @@ export const AuthOnboarding: React.FC = () => {
                           {otpStep === 'email' ? (
                             <form onSubmit={handleSendOtp} className="space-y-2.5">
                               <p className="text-[11px] text-slate-300/85">
-                                We&apos;ll send a 6-digit login code to your email.
+                                We&apos;ll send a verification code to your email.
                               </p>
                               <div className="flex gap-2">
                                 <input
@@ -639,10 +641,14 @@ export const AuthOnboarding: React.FC = () => {
                                 </button>
                               </div>
 
+                              <p className="text-[11px] text-slate-300/80">
+                                Enter verification code
+                              </p>
+
                               <div
                                 className="grid grid-cols-6 gap-1.5"
                                 role="group"
-                                aria-label="6-digit verification code"
+                                aria-label="Enter verification code"
                               >
                                 {otpDigits.map((digit, idx) => (
                                   <input

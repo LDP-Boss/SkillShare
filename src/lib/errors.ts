@@ -87,7 +87,7 @@ const ERROR_REGISTRY: Record<AppErrorCode, ErrorDescriptor> = {
   ERR_AUTH: {
     title: 'Sign-In Error',
     humanMessage: 'We could not verify your sign-in session or code.',
-    actionHint: 'Request a fresh 6-digit email code or sign in again with Google.',
+    actionHint: 'Request a fresh verification code or sign in again with Google.',
     defaultSeverity: 'blocking',
   },
   ERR_VALIDATION: {

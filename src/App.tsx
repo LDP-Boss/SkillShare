@@ -3,6 +3,7 @@ import { MotionConfig } from 'motion/react';
 import { useApp } from './context/AppContext';
 import { AmbientBackdrop } from './components/AmbientBackdrop';
 import { AuthOnboarding } from './components/AuthOnboarding';
+import { CursorFollower } from './components/CursorFollower';
 import { ErrorPopupHost } from './components/ErrorPopupHost';
 import { NavigationShell } from './components/NavigationShell';
 import { PasswordRecoveryView } from './components/PasswordRecoveryView';
@@ -80,6 +81,7 @@ export const App: React.FC = () => {
   return (
     <MotionConfig reducedMotion="user">
       <AmbientBackdrop />
+      <CursorFollower />
       <ErrorPopupHost />
 
       {routeState.isNotFound ? (

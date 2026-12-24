@@ -86,7 +86,8 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
     draft.theme !== committed.theme ||
     draft.bgColor.toLowerCase() !== committed.bgColor.toLowerCase() ||
     draft.bgStyle !== committed.bgStyle ||
-    draft.genMode !== committed.genMode;
+    draft.genMode !== committed.genMode ||
+    draft.cursorEffect !== committed.cursorEffect;
 
   const handleSelectTheme = (themeId: string, defaultAccent: string) => {
     setDraft((prev) => ({
@@ -509,6 +510,17 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
           onChange={(genMode) => setDraft((prev) => ({ ...prev, genMode }))}
           label="Gen Mode (Ambient Motion)"
           description="Drifts floating liquid blobs & aurora layers gently (respects Reduce Motion)."
+        />
+
+        {/* 6. Theme-Reactive Cursor Effect Toggle */}
+        <GlassToggle
+          id="cursor-effect-toggle"
+          checked={draft.cursorEffect}
+          onChange={(cursorEffect) =>
+            setDraft((prev) => ({ ...prev, cursorEffect }))
+          }
+          label="Cursor Effect"
+          description="Theme-reactive spotlight halo, neon crosshair, or crisp ring on desktop pointers."
         />
 
         <p className="text-[11px] text-slate-400 flex items-center gap-1.5">
