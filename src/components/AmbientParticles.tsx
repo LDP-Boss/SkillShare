@@ -13,7 +13,18 @@ interface Particle {
   phase: number;
   speed: number;
   len: number;
+  rot: number;
+  rotSpeed: number;
+  colorTuple: [number, number, number];
   warm: boolean;
+}
+
+interface RainRipple {
+  x: number;
+  y: number;
+  radius: number;
+  maxRadius: number;
+  alpha: number;
 }
 
 function hexToRgbTuple(hex: string): [number, number, number] {
@@ -24,14 +35,28 @@ function hexToRgbTuple(hex: string): [number, number, number] {
   return [r, g, b];
 }
 
+function pickLeafColor(
+  accentRgb: [number, number, number]
+): [number, number, number] {
+  const palette: Array<[number, number, number]> = [
+    accentRgb,
+    [146, 174, 148], // muted sage
+    [198, 152, 108], // soft autumn ochre
+    [176, 126, 98], // calm terracotta
+    [188, 170, 128], // warm dry gold
+  ];
+  return palette[Math.floor(Math.random() * palette.length)];
+}
+
 function spawnParticle(
   w: number,
   h: number,
   kind: Exclude<AtmosphereId, 'none'>,
+  accentRgb: [number, number, number],
   randomY = true
 ): Particle {
   const x = Math.random() * w;
-  const y = randomY ? Math.random() * h : kind === 'fireflies' ? h + 10 : -15;
+  const y = randomY ? Math.random() * h : kind === 'fireflies' ? h + 10 : -20;
 
   if (kind === 'soft-dots') {
     return {
@@ -44,6 +69,9 @@ function spawnParticle(
       phase: Math.random() * Math.PI * 2,
       speed: 0.008 + Math.random() * 0.012,
       len: 0,
+      rot: 0,
+      rotSpeed: 0,
+      colorTuple: accentRgb,
       warm: Math.random() > 0.65,
     };
   }
@@ -59,6 +87,9 @@ function spawnParticle(
       phase: Math.random() * Math.PI * 2,
       speed: 0.012 + Math.random() * 0.018,
       len: 0,
+      rot: 0,
+      rotSpeed: 0,
+      colorTuple: accentRgb,
       warm: false,
     };
   }
@@ -67,13 +98,34 @@ function spawnParticle(
     return {
       x,
       y,
-      vx: 0.75 + Math.random() * 0.4,
-      vy: 4.8 + Math.random() * 3.4,
-      radius: 0.9 + Math.random() * 0.5,
-      alpha: 0.16 + Math.random() * 0.24,
+      vx: 0.32 + Math.random() * 0.24,
+      vy: 2.6 + Math.random() * 1.6,
+      radius: 1,
+      alpha: 0.15 + Math.random() * 0.17,
       phase: 0,
       speed: 0,
-      len: 12 + Math.random() * 14,
+      len: 16 + Math.random() * 18,
+      rot: 0,
+      rotSpeed: 0,
+      colorTuple: accentRgb,
+      warm: false,
+    };
+  }
+
+  if (kind === 'leaves') {
+    return {
+      x,
+      y,
+      vx: (Math.random() - 0.5) * 0.25,
+      vy: 0.42 + Math.random() * 0.42,
+      radius: 5 + Math.random() * 4.5,
+      alpha: 0.35 + Math.random() * 0.2,
+      phase: Math.random() * Math.PI * 2,
+      speed: 0.014 + Math.random() * 0.015,
+      len: 0,
+      rot: Math.random() * Math.PI * 2,
+      rotSpeed: (Math.random() - 0.5) * 0.014,
+      colorTuple: pickLeafColor(accentRgb),
       warm: false,
     };
   }
@@ -89,6 +141,9 @@ function spawnParticle(
     phase: Math.random() * Math.PI * 2,
     speed: 0.02 + Math.random() * 0.025,
     len: 0,
+    rot: 0,
+    rotSpeed: 0,
+    colorTuple: accentRgb,
     warm: Math.random() > 0.35,
   };
 }
@@ -111,7 +166,8 @@ export const AmbientParticles: React.FC = () => {
 
     const kind = atmosphere as Exclude<AtmosphereId, 'none'>;
     const isLight = mode === 'light';
-    const [ar, ag, ab] = hexToRgbTuple(bgColor);
+    const accentRgb = hexToRgbTuple(bgColor);
+    const [ar, ag, ab] = accentRgb;
 
     let width = window.innerWidth;
     let height = window.innerHeight;
@@ -132,15 +188,20 @@ export const AmbientParticles: React.FC = () => {
     const count =
       kind === 'light-rain'
         ? isMobile
-          ? 24
-          : 52
-        : isMobile
-          ? 18
-          : 40;
+          ? 12
+          : 22
+        : kind === 'leaves'
+          ? isMobile
+            ? 10
+            : 17
+          : isMobile
+            ? 18
+            : 38;
 
     const particles: Particle[] = Array.from({ length: count }, () =>
-      spawnParticle(width, height, kind, true)
+      spawnParticle(width, height, kind, accentRgb, true)
     );
+    const ripples: RainRipple[] = [];
 
     let rafId = 0;
     let paused = document.hidden;
@@ -163,7 +224,14 @@ export const AmbientParticles: React.FC = () => {
           if (p.y < -p.radius * 2) p.y = height + p.radius;
           if (p.y > height + p.radius * 2) p.y = -p.radius;
 
-          const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.radius);
+          const grad = ctx.createRadialGradient(
+            p.x,
+            p.y,
+            0,
+            p.x,
+            p.y,
+            p.radius
+          );
           const color = p.warm
             ? isLight
               ? `rgba(${ar}, ${ag}, ${ab},`
@@ -182,7 +250,13 @@ export const AmbientParticles: React.FC = () => {
           p.y += p.vy;
 
           if (p.y > height + 12) {
-            particles[i] = spawnParticle(width, height, 'frost-snow', false);
+            particles[i] = spawnParticle(
+              width,
+              height,
+              'frost-snow',
+              accentRgb,
+              false
+            );
             continue;
           }
           if (p.x < -10) p.x = width + 8;
@@ -201,29 +275,103 @@ export const AmbientParticles: React.FC = () => {
           p.x += p.vx;
           p.y += p.vy;
 
-          if (p.y > height + 20 || p.x > width + 20) {
-            particles[i] = spawnParticle(width, height, 'light-rain', false);
+          if (p.y > height + 24 || p.x > width + 24) {
+            if (Math.random() < 0.45 && ripples.length < 10) {
+              ripples.push({
+                x: Math.max(16, Math.min(width - 16, p.x)),
+                y: height - (14 + Math.random() * 44),
+                radius: 2,
+                maxRadius: 10 + Math.random() * 8,
+                alpha: p.alpha * 0.9,
+              });
+            }
+            particles[i] = spawnParticle(
+              width,
+              height,
+              'light-rain',
+              accentRgb,
+              false
+            );
             continue;
           }
 
+          const tailX = p.x - p.vx * 3.4;
+          const tailY = p.y - p.len;
           const bottomFade = Math.min(1, (height - p.y) / 110);
-          const alpha = p.alpha * Math.max(0, bottomFade);
+          const headAlpha = p.alpha * Math.max(0.08, bottomFade);
 
-          ctx.strokeStyle = isLight
-            ? `rgba(${ar}, ${ag}, ${ab}, ${alpha * 1.1})`
-            : `rgba(186, 230, 253, ${alpha})`;
-          ctx.lineWidth = p.radius;
+          const streakGrad = ctx.createLinearGradient(tailX, tailY, p.x, p.y);
+          const streakRgb = isLight
+            ? `${Math.max(40, ar - 25)}, ${Math.max(60, ag - 15)}, ${Math.max(90, ab)}`
+            : '203, 229, 255';
+          streakGrad.addColorStop(0, `rgba(${streakRgb}, 0)`);
+          streakGrad.addColorStop(0.55, `rgba(${streakRgb}, ${headAlpha * 0.45})`);
+          streakGrad.addColorStop(1, `rgba(${streakRgb}, ${headAlpha})`);
+
+          ctx.strokeStyle = streakGrad;
+          ctx.lineWidth = 1;
+          ctx.lineCap = 'round';
           ctx.beginPath();
-          ctx.moveTo(p.x, p.y);
-          ctx.lineTo(p.x + p.vx * 2.1, p.y + p.len);
+          ctx.moveTo(tailX, tailY);
+          ctx.lineTo(p.x, p.y);
           ctx.stroke();
+        } else if (kind === 'leaves') {
+          p.x += p.vx + Math.sin(p.phase) * 0.65;
+          p.y += p.vy;
+          p.rot += p.rotSpeed;
+
+          if (p.y > height + 24) {
+            particles[i] = spawnParticle(
+              width,
+              height,
+              'leaves',
+              accentRgb,
+              false
+            );
+            continue;
+          }
+          if (p.x < -20) p.x = width + 14;
+          if (p.x > width + 20) p.x = -14;
+
+          const edgeFade = Math.min(1, (height - p.y) / 90);
+          const alpha = p.alpha * Math.max(0.12, edgeFade);
+          const [lr, lg, lb] = p.colorTuple;
+          const s = p.radius;
+
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot + Math.sin(p.phase) * 0.25);
+
+          // Minimal stylized teardrop/bezier leaf silhouette
+          ctx.fillStyle = `rgba(${lr}, ${lg}, ${lb}, ${alpha})`;
+          ctx.beginPath();
+          ctx.moveTo(0, -s);
+          ctx.bezierCurveTo(s * 0.78, -s * 0.45, s * 0.72, s * 0.48, 0, s);
+          ctx.bezierCurveTo(-s * 0.72, s * 0.48, -s * 0.78, -s * 0.45, 0, -s);
+          ctx.fill();
+
+          // Subtle midrib vein
+          ctx.strokeStyle = `rgba(${lr}, ${lg}, ${lb}, ${Math.min(0.6, alpha * 1.15)})`;
+          ctx.lineWidth = 0.75;
+          ctx.beginPath();
+          ctx.moveTo(0, -s * 0.7);
+          ctx.lineTo(0, s * 0.95);
+          ctx.stroke();
+
+          ctx.restore();
         } else {
           // fireflies
           p.x += p.vx + Math.sin(p.phase * 0.8) * 0.28;
           p.y += p.vy;
 
           if (p.y < -15) {
-            particles[i] = spawnParticle(width, height, 'fireflies', false);
+            particles[i] = spawnParticle(
+              width,
+              height,
+              'fireflies',
+              accentRgb,
+              false
+            );
             continue;
           }
           if (p.x < -10) p.x = width + 8;
@@ -252,6 +400,36 @@ export const AmbientParticles: React.FC = () => {
           ctx.beginPath();
           ctx.arc(p.x, p.y, haloRadius, 0, Math.PI * 2);
           ctx.fill();
+        }
+      }
+
+      // Draw expanding soft rain ripples near the bottom edge
+      if (kind === 'light-rain' && ripples.length > 0) {
+        const rippleRgb = isLight
+          ? `${Math.max(40, ar - 25)}, ${Math.max(60, ag - 15)}, ${Math.max(90, ab)}`
+          : '203, 229, 255';
+        for (let rIdx = ripples.length - 1; rIdx >= 0; rIdx -= 1) {
+          const rip = ripples[rIdx];
+          rip.radius += 0.26;
+          const progress = rip.radius / rip.maxRadius;
+          if (progress >= 1) {
+            ripples.splice(rIdx, 1);
+            continue;
+          }
+          const rAlpha = rip.alpha * (1 - progress);
+          ctx.strokeStyle = `rgba(${rippleRgb}, ${rAlpha})`;
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.ellipse(
+            rip.x,
+            rip.y,
+            rip.radius,
+            rip.radius * 0.34,
+            0,
+            0,
+            Math.PI * 2
+          );
+          ctx.stroke();
         }
       }
 

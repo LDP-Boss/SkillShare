@@ -577,7 +577,7 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
               onClick={() => {
                 unlockAmbientAudioContext();
                 if (draft.soundscape === 'off') {
-                  setDraft((prev) => ({ ...prev, soundscape: 'soft-rain' }));
+                  setDraft((prev) => ({ ...prev, soundscape: 'rain-ambience' }));
                   setAudioPlaying(true);
                 } else {
                   setAudioPlaying(!audioPlaying);

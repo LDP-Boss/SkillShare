@@ -1,8 +1,9 @@
 import React, { useEffect, useRef } from 'react';
 import { useTheme } from '../context/ThemeContext';
-import type { SoundscapeId } from '../lib/themes';
+import { SOUNDSCAPE_OPTIONS, type SoundscapeId } from '../lib/themes';
 
 let sharedAudioCtx: AudioContext | null = null;
+let sharedHtmlAudio: HTMLAudioElement | null = null;
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -19,7 +20,7 @@ function getAudioContext(): AudioContext | null {
 
 /**
  * Call synchronously inside user tap/click handlers so Safari & Chrome
- * unlock Web Audio before React state effects spin up the soundscape.
+ * unlock Web Audio / HTML5 Audio immediately on user gesture.
  */
 export function unlockAmbientAudioContext(): void {
   const ctx = getAudioContext();
@@ -53,7 +54,6 @@ function createNoiseBuffer(
       lastOut = (lastOut + 0.02 * white) / 1.02;
       data[i] = lastOut * 2.4;
     } else {
-      // Paul Kellet's refined pink-noise filter
       b0 = 0.99886 * b0 + white * 0.0555179;
       b1 = 0.99332 * b1 + white * 0.0750759;
       b2 = 0.96900 * b2 + white * 0.1538520;
@@ -65,7 +65,6 @@ function createNoiseBuffer(
     }
   }
 
-  // Smooth loop crossfade on first/last 2000 samples
   const fade = Math.min(2000, Math.floor(length / 8));
   for (let i = 0; i < fade; i += 1) {
     const w = i / fade;
@@ -80,7 +79,7 @@ interface SoundGraphCleanup {
   dispose: () => void;
 }
 
-function buildSoundscape(
+function buildSynthFallback(
   ctx: AudioContext,
   masterGain: GainNode,
   soundscape: Exclude<SoundscapeId, 'off'>
@@ -88,7 +87,7 @@ function buildSoundscape(
   const stoppables: Array<{ stop: () => void; disconnect: () => void }> = [];
   const intervals: number[] = [];
 
-  if (soundscape === 'soft-rain') {
+  if (soundscape === 'rain-ambience') {
     const noise = ctx.createBufferSource();
     noise.buffer = createNoiseBuffer(ctx, 5, false);
     noise.loop = true;
@@ -98,21 +97,8 @@ function buildSoundscape(
     warmFilter.frequency.value = 980;
     warmFilter.Q.value = 0.4;
 
-    const shimmerFilter = ctx.createBiquadFilter();
-    shimmerFilter.type = 'bandpass';
-    shimmerFilter.frequency.value = 2400;
-    shimmerFilter.Q.value = 0.9;
-
-    const shimmerGain = ctx.createGain();
-    shimmerGain.gain.value = 0.22;
-
     noise.connect(warmFilter);
     warmFilter.connect(masterGain);
-
-    noise.connect(shimmerFilter);
-    shimmerFilter.connect(shimmerGain);
-    shimmerGain.connect(masterGain);
-
     noise.start();
     stoppables.push(noise);
   } else if (soundscape === 'forest-breeze') {
@@ -134,91 +120,51 @@ function buildSoundscape(
 
     lfo.connect(lfoGain);
     lfoGain.connect(filter.frequency);
-
     noise.connect(filter);
     filter.connect(masterGain);
 
     noise.start();
     lfo.start();
     stoppables.push(noise, lfo);
-  } else if (soundscape === 'calm-lofi') {
-    // Warm Fmaj9 ambient pad
+  } else if (soundscape === 'lofi-study') {
     const freqs = [174.61, 220.0, 261.63, 329.63, 392.0];
     const padFilter = ctx.createBiquadFilter();
     padFilter.type = 'lowpass';
     padFilter.frequency.value = 540;
-    padFilter.Q.value = 0.6;
-
-    const breathLfo = ctx.createOscillator();
-    breathLfo.type = 'sine';
-    breathLfo.frequency.value = 0.08;
-
-    const breathDepth = ctx.createGain();
-    breathDepth.gain.value = 180;
-
-    breathLfo.connect(breathDepth);
-    breathDepth.connect(padFilter.frequency);
     padFilter.connect(masterGain);
-    breathLfo.start();
-    stoppables.push(breathLfo);
 
     freqs.forEach((hz, idx) => {
       const osc = ctx.createOscillator();
       osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
       osc.frequency.value = hz;
-      osc.detune.value = (idx - 2) * 3.5;
-
       const voiceGain = ctx.createGain();
       voiceGain.gain.value = idx === 0 ? 0.14 : 0.08;
-
       osc.connect(voiceGain);
       voiceGain.connect(padFilter);
       osc.start();
       stoppables.push(osc);
     });
-  } else if (soundscape === 'winter-frost') {
-    // Soft airy breeze + gentle spaced crystalline chimes
-    const breeze = ctx.createBufferSource();
-    breeze.buffer = createNoiseBuffer(ctx, 5, false);
-    breeze.loop = true;
-
-    const airyFilter = ctx.createBiquadFilter();
-    airyFilter.type = 'bandpass';
-    airyFilter.frequency.value = 1400;
-    airyFilter.Q.value = 0.65;
-
-    const breezeGain = ctx.createGain();
-    breezeGain.gain.value = 0.35;
-
-    breeze.connect(airyFilter);
-    airyFilter.connect(breezeGain);
-    breezeGain.connect(masterGain);
-    breeze.start();
-    stoppables.push(breeze);
-
-    const chimeNotes = [523.25, 659.25, 783.99, 987.77, 1174.66];
-    const playChime = () => {
+  } else {
+    // soft-piano fallback chimes
+    const notes = [261.63, 329.63, 392.0, 493.88, 587.33];
+    const playNote = () => {
       if (ctx.state !== 'running') return;
       const now = ctx.currentTime;
-      const note = chimeNotes[Math.floor(Math.random() * chimeNotes.length)];
+      const hz = notes[Math.floor(Math.random() * notes.length)];
       const osc = ctx.createOscillator();
       osc.type = 'sine';
-      osc.frequency.value = note;
-
+      osc.frequency.value = hz;
       const env = ctx.createGain();
       env.gain.setValueAtTime(0.0001, now);
-      env.gain.linearRampToValueAtTime(0.11, now + 0.25);
-      env.gain.exponentialRampToValueAtTime(0.0001, now + 3.2);
-
+      env.gain.linearRampToValueAtTime(0.14, now + 0.08);
+      env.gain.exponentialRampToValueAtTime(0.0001, now + 2.8);
       osc.connect(env);
       env.connect(masterGain);
       osc.start(now);
-      osc.stop(now + 3.3);
+      osc.stop(now + 2.9);
     };
-
-    playChime();
-    const timer = window.setInterval(playChime, 2600);
-    intervals.push(timer);
+    playNote();
+    intervals.push(window.setInterval(playNote, 2400));
   }
 
   return {
@@ -229,7 +175,7 @@ function buildSoundscape(
           node.stop();
           node.disconnect();
         } catch {
-          // Ignore already stopped nodes
+          // Ignore stopped nodes
         }
       });
     },
@@ -237,15 +183,20 @@ function buildSoundscape(
 }
 
 /**
- * Offline Web Audio API Ambient Music Synthesizer.
- * Never auto-plays on load; responds immediately to user toggle & volume controls.
+ * Ambient Audio Player:
+ * Plays local MP3 tracks from public/audio/ (`rain-ambience.mp3`, `lofi-study.mp3`,
+ * `soft-piano.mp3`, `forest-breeze.mp3`) with graceful Web Audio synth fallback.
+ * Never auto-plays on load; responds strictly to user toggle & volume controls.
  */
 export const AmbientAudio: React.FC = () => {
   const { soundscape, audioVolume, audioPlaying } = useTheme();
   const masterGainRef = useRef<GainNode | null>(null);
-  const activeGraphRef = useRef<SoundGraphCleanup | null>(null);
+  const fallbackGraphRef = useRef<SoundGraphCleanup | null>(null);
 
   useEffect(() => {
+    if (sharedHtmlAudio) {
+      sharedHtmlAudio.volume = Math.max(0, Math.min(1, audioVolume));
+    }
     const ctx = sharedAudioCtx;
     if (masterGainRef.current && ctx) {
       const target =
@@ -257,59 +208,94 @@ export const AmbientAudio: React.FC = () => {
   }, [audioVolume, audioPlaying, soundscape]);
 
   useEffect(() => {
-    if (!audioPlaying || soundscape === 'off') {
-      if (activeGraphRef.current) {
-        const graph = activeGraphRef.current;
-        activeGraphRef.current = null;
-        const ctx = sharedAudioCtx;
-        if (masterGainRef.current && ctx) {
-          masterGainRef.current.gain.setTargetAtTime(
-            0.0001,
-            ctx.currentTime,
-            0.08
-          );
-          const id = window.setTimeout(() => graph.dispose(), 220);
-          return () => window.clearTimeout(id);
-        }
-        graph.dispose();
+    const stopFallback = () => {
+      if (fallbackGraphRef.current) {
+        fallbackGraphRef.current.dispose();
+        fallbackGraphRef.current = null;
       }
+    };
+
+    const stopHtmlAudio = () => {
+      if (sharedHtmlAudio) {
+        sharedHtmlAudio.pause();
+      }
+    };
+
+    if (!audioPlaying || soundscape === 'off') {
+      stopHtmlAudio();
+      stopFallback();
       return;
     }
 
-    const ctx = getAudioContext();
-    if (!ctx) return;
+    const meta = SOUNDSCAPE_OPTIONS.find((s) => s.id === soundscape);
+    const audioSrc = meta?.audioSrc;
 
-    if (ctx.state === 'suspended') {
-      void ctx.resume();
+    const startSynthFallback = () => {
+      const ctx = getAudioContext();
+      if (!ctx) return;
+      if (ctx.state === 'suspended') {
+        void ctx.resume();
+      }
+      if (!masterGainRef.current) {
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+        gain.connect(ctx.destination);
+        masterGainRef.current = gain;
+      }
+      stopFallback();
+      fallbackGraphRef.current = buildSynthFallback(
+        ctx,
+        masterGainRef.current,
+        soundscape
+      );
+      masterGainRef.current.gain.setTargetAtTime(
+        Math.max(0.0001, audioVolume * 0.45),
+        ctx.currentTime,
+        0.2
+      );
+    };
+
+    if (!audioSrc) {
+      startSynthFallback();
+      return () => {
+        stopFallback();
+      };
     }
 
-    if (!masterGainRef.current) {
-      const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.0001, ctx.currentTime);
-      gain.connect(ctx.destination);
-      masterGainRef.current = gain;
+    if (!sharedHtmlAudio) {
+      sharedHtmlAudio = new Audio();
+      sharedHtmlAudio.loop = true;
+      sharedHtmlAudio.preload = 'none';
     }
 
-    if (activeGraphRef.current) {
-      activeGraphRef.current.dispose();
-      activeGraphRef.current = null;
-    }
+    const el = sharedHtmlAudio;
+    let cancelled = false;
 
-    const graph = buildSoundscape(ctx, masterGainRef.current, soundscape);
-    activeGraphRef.current = graph;
-    masterGainRef.current.gain.setTargetAtTime(
-      Math.max(0.0001, audioVolume * 0.45),
-      ctx.currentTime,
-      0.22
-    );
-
-    return () => {
-      graph.dispose();
-      if (activeGraphRef.current === graph) {
-        activeGraphRef.current = null;
+    const onError = () => {
+      if (!cancelled) {
+        startSynthFallback();
       }
     };
-    // Note: volume ramps smoothly in separate effect so changing slider never resets oscillators
+
+    el.addEventListener('error', onError);
+    if (!el.src.endsWith(audioSrc)) {
+      el.src = audioSrc;
+    }
+    el.volume = Math.max(0, Math.min(1, audioVolume));
+    stopFallback();
+
+    el.play().catch(() => {
+      if (!cancelled) {
+        startSynthFallback();
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      el.removeEventListener('error', onError);
+      el.pause();
+      stopFallback();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [audioPlaying, soundscape]);
 

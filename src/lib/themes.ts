@@ -13,13 +13,14 @@ export type AtmosphereId =
   | 'soft-dots'
   | 'frost-snow'
   | 'light-rain'
+  | 'leaves'
   | 'fireflies';
 
 export type SoundscapeId =
   | 'off'
-  | 'soft-rain'
-  | 'winter-frost'
-  | 'calm-lofi'
+  | 'rain-ambience'
+  | 'lofi-study'
+  | 'soft-piano'
   | 'forest-breeze';
 
 export const ATMOSPHERE_OPTIONS: Array<{
@@ -30,7 +31,8 @@ export const ATMOSPHERE_OPTIONS: Array<{
   { id: 'none', label: 'None (Off)', hint: 'No falling particles' },
   { id: 'soft-dots', label: 'Soft Dots', hint: 'Slow drifting bokeh orbs' },
   { id: 'frost-snow', label: 'Frost / Snow', hint: 'Gentle swaying snowflakes' },
-  { id: 'light-rain', label: 'Light Rain', hint: 'Subtle diagonal drizzle' },
+  { id: 'light-rain', label: 'Light Rain', hint: 'Calm drizzle & soft ripples' },
+  { id: 'leaves', label: 'Falling Leaves', hint: 'Muted swaying autumn & sage leaves' },
   { id: 'fireflies', label: 'Floating Fireflies', hint: 'Calm pulsing warm dots' },
 ];
 
@@ -38,12 +40,33 @@ export const SOUNDSCAPE_OPTIONS: Array<{
   id: SoundscapeId;
   label: string;
   hint: string;
+  audioSrc?: string;
 }> = [
   { id: 'off', label: 'Off', hint: 'Silent mode' },
-  { id: 'soft-rain', label: 'Soft Rain', hint: 'Calm distant pink-noise rain' },
-  { id: 'winter-frost', label: 'Winter Frost', hint: 'Airy breeze & chime pad' },
-  { id: 'calm-lofi', label: 'Calm Lo-Fi Pad', hint: 'Warm breathing synth chords' },
-  { id: 'forest-breeze', label: 'Forest Breeze', hint: 'Gentle sweeping nature hush' },
+  {
+    id: 'rain-ambience',
+    label: 'Rain Ambience',
+    hint: 'Calm distant rain drizzle',
+    audioSrc: '/audio/rain-ambience.mp3',
+  },
+  {
+    id: 'lofi-study',
+    label: 'Lo-Fi Study',
+    hint: 'Warm lo-fi focus track',
+    audioSrc: '/audio/lofi-study.mp3',
+  },
+  {
+    id: 'soft-piano',
+    label: 'Soft Piano',
+    hint: 'Gentle ambient piano keys',
+    audioSrc: '/audio/soft-piano.mp3',
+  },
+  {
+    id: 'forest-breeze',
+    label: 'Forest Breeze',
+    hint: 'Soft wind & forest calm',
+    audioSrc: '/audio/forest-breeze.mp3',
+  },
 ];
 
 export interface ThemeDefinition {

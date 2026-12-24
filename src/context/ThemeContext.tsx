@@ -52,15 +52,26 @@ const VALID_ATMOSPHERES = new Set<AtmosphereId>([
   'soft-dots',
   'frost-snow',
   'light-rain',
+  'leaves',
   'fireflies',
 ]);
 const VALID_SOUNDSCAPES = new Set<SoundscapeId>([
   'off',
-  'soft-rain',
-  'winter-frost',
-  'calm-lofi',
+  'rain-ambience',
+  'lofi-study',
+  'soft-piano',
   'forest-breeze',
 ]);
+
+function normalizeSoundscape(raw: unknown): SoundscapeId {
+  if (raw === 'soft-rain') return 'rain-ambience';
+  if (raw === 'calm-lofi') return 'lofi-study';
+  if (raw === 'winter-frost') return 'soft-piano';
+  if (typeof raw === 'string' && VALID_SOUNDSCAPES.has(raw as SoundscapeId)) {
+    return raw as SoundscapeId;
+  }
+  return DEFAULT_APPEARANCE.soundscape;
+}
 
 function normalizeBgStyle(raw: unknown): BackgroundStyleId {
   if (raw === 'animated-glow') return 'liquid';
@@ -207,11 +218,7 @@ function readInitialAppearance(): AppearanceState {
         VALID_ATMOSPHERES.has(parsed.atmosphere as AtmosphereId)
           ? (parsed.atmosphere as AtmosphereId)
           : DEFAULT_APPEARANCE.atmosphere,
-      soundscape:
-        typeof parsed.soundscape === 'string' &&
-        VALID_SOUNDSCAPES.has(parsed.soundscape as SoundscapeId)
-          ? (parsed.soundscape as SoundscapeId)
-          : DEFAULT_APPEARANCE.soundscape,
+      soundscape: normalizeSoundscape(parsed.soundscape),
       audioVolume:
         typeof parsed.audioVolume === 'number' &&
         parsed.audioVolume >= 0 &&
