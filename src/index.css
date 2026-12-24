@@ -747,3 +747,29 @@ select.liquid-glass-inner option {
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(148, 163, 184, 0.45);
 }
+
+/* Consistent keyboard focus for controls, including the custom glass buttons. */
+:where(
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  [role="button"],
+  [tabindex]:not([tabindex="-1"])
+):focus-visible {
+  outline: 2px solid var(--app-bg-accent, #84a98c);
+  outline-offset: 3px;
+}
+
+[data-mode="light"] :where(
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  [role="button"],
+  [tabindex]:not([tabindex="-1"])
+):focus-visible {
+  outline-color: #2563eb;
+}
