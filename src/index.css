@@ -684,6 +684,7 @@ body {
   background-color: transparent;
   color: var(--text-primary);
   font-family: var(--font-sans);
+  overflow-x: clip;
   overscroll-behavior-y: contain;
 }
 
@@ -1074,4 +1075,48 @@ select.liquid-glass-inner option {
 
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(148, 163, 184, 0.45);
+}
+
+/* ============================================================================
+   ELEVATED FROSTED APPEARANCE STUDIO OVERLAY (Independent of Non-Glass themes)
+   ============================================================================ */
+
+.appearance-frosted-panel {
+  background: color-mix(in srgb, var(--bg-base, #0b0d10) 82%, rgba(15, 23, 42, 0.94));
+  -webkit-backdrop-filter: blur(20px) saturate(160%) !important;
+  backdrop-filter: blur(20px) saturate(160%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    inset 1px 1px 0 rgba(255, 255, 255, 0.16),
+    0 24px 60px -12px rgba(0, 0, 0, 0.65);
+}
+
+[data-mode="light"] .appearance-frosted-panel {
+  background: color-mix(in srgb, var(--bg-base, #eef2f7) 82%, rgba(255, 255, 255, 0.95));
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  box-shadow:
+    inset 1px 1px 0 rgba(255, 255, 255, 0.95),
+    0 24px 54px -14px rgba(15, 23, 42, 0.24);
+}
+
+.appearance-frosted-footer {
+  background: color-mix(in srgb, var(--bg-base, #0b0d10) 88%, rgba(15, 23, 42, 0.96));
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+}
+
+[data-mode="light"] .appearance-frosted-footer {
+  background: color-mix(in srgb, var(--bg-base, #eef2f7) 88%, rgba(255, 255, 255, 0.96));
+}
+
+.appearance-frosted-subpanel {
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 14px 32px -10px rgba(0, 0, 0, 0.55);
+}
+
+[data-mode="light"] .appearance-frosted-subpanel {
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  box-shadow: 0 14px 32px -10px rgba(15, 23, 42, 0.16);
 }

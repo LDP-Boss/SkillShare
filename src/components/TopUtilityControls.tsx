@@ -31,7 +31,7 @@ export const TopUtilityControls: React.FC<TopUtilityControlsProps> = ({
 
   return (
     <>
-      <div className="flex items-center gap-2 pointer-events-auto">
+      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 pointer-events-auto">
         {showDemoAction && !isAuthenticated && (
           <GlassButton
             variant="primary"

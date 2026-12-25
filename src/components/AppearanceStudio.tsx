@@ -57,6 +57,7 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
   const [themeQuery, setThemeQuery] = useState('');
   const [highlightedIdx, setHighlightedIdx] = useState(0);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const dropdownContainerRef = useRef<HTMLDivElement | null>(null);
   const initialPlayingRef = useRef(false);
 
   useEffect(() => {
@@ -78,8 +79,12 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
     if (dropdownOpen) {
       setHighlightedIdx(0);
       const id = setTimeout(() => {
+        dropdownContainerRef.current?.scrollIntoView({
+          block: 'nearest',
+          behavior: 'smooth',
+        });
         searchInputRef.current?.focus();
-      }, 40);
+      }, 60);
       return () => clearTimeout(id);
     }
   }, [dropdownOpen]);
@@ -170,35 +175,35 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
       open={open}
       onClose={handleCancel}
       title="Appearance Studio"
-      subtitle="Preview full-page themes, background layers, and colors live before applying."
+      subtitle="Preview themes, layers & audio live before saving."
+      headerAction={
+        <button
+          type="button"
+          onClick={handleStageReset}
+          title="Reset to default settings"
+          className="min-h-[40px] px-2.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 inline-flex items-center gap-1 transition cursor-pointer"
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+          <span>Reset</span>
+        </button>
+      }
       footer={
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <button
-            type="button"
-            onClick={handleStageReset}
-            className="min-h-[44px] px-2.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white inline-flex items-center gap-1.5 transition cursor-pointer"
+        <div className="flex items-center justify-end gap-2.5">
+          <GlassButton
+            variant="pill"
+            onClick={handleCancel}
+            className="flex-1 sm:flex-none px-4 text-xs"
           >
-            <RotateCcw className="h-3.5 w-3.5" />
-            <span>Reset to Default</span>
-          </button>
-
-          <div className="flex items-center gap-2 ml-auto">
-            <GlassButton
-              variant="pill"
-              onClick={handleCancel}
-              className="px-4 text-xs"
-            >
-              Cancel
-            </GlassButton>
-            <GlassButton
-              variant="primary"
-              onClick={handleApply}
-              className="px-5 text-xs"
-            >
-              <Check className="h-3.5 w-3.5" />
-              <span>{hasChanges ? 'Apply Changes' : 'Apply'}</span>
-            </GlassButton>
-          </div>
+            Cancel
+          </GlassButton>
+          <GlassButton
+            variant="primary"
+            onClick={handleApply}
+            className="flex-1 sm:flex-none px-5 text-xs"
+          >
+            <Check className="h-3.5 w-3.5" />
+            <span>{hasChanges ? 'Apply Changes' : 'Apply'}</span>
+          </GlassButton>
         </div>
       }
     >
@@ -303,7 +308,7 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
         </div>
 
         {/* 2. Searchable, Popularity-Sorted 30-Theme Dropdown */}
-        <div className="space-y-2 relative">
+        <div ref={dropdownContainerRef} className="space-y-2 relative">
           <div className="flex items-center justify-between gap-2">
             <label
               htmlFor="theme-dropdown-trigger"
@@ -345,7 +350,7 @@ export const AppearanceStudio: React.FC<AppearanceStudioProps> = ({
           </button>
 
           {dropdownOpen && (
-            <div className="liquid-glass rounded-[18px] p-2 space-y-2 z-20">
+            <div className="appearance-frosted-subpanel rounded-[18px] p-2 space-y-2">
               {/* Live Prefix-Ranked Search Input */}
               <div className="relative">
                 <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />

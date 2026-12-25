@@ -133,7 +133,7 @@ export const NavigationShell: React.FC<{ children: React.ReactNode }> = ({
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex-1 lg:pl-64 flex flex-col min-h-[100dvh]">
+      <div className="flex-1 min-w-0 lg:pl-64 flex flex-col min-h-[100dvh]">
         {/* Top Floating Bar: Demo/Exit Demo, Light/Dark, Appearance, Live Classroom & Wallet */}
         <header className="sticky top-0 z-20 px-4 pt-safe pb-2 pointer-events-none">
           <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2">
