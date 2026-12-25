@@ -14,11 +14,12 @@ interface GlassModalProps {
 }
 
 /**
- * Portal-rendered responsive Overlay:
- * - Mobile (< md): fixed bottom sheet (inset-x-0 bottom-0, max-h-[85dvh], rounded-t-2xl)
- * - Desktop (md+): clamped right-side popover (top-20 right-4, w-[370px], max-h-[calc(100dvh-6rem)])
+ * Portal-rendered Overlay attached directly to document.body:
+ * - Backdrop: fixed inset-0 z-[9990] bg-black/45 backdrop-blur-sm
+ * - Desktop (md+): right-side slide-over drawer (top-0 right-0 bottom-0 h-[100dvh] w-[380px] max-w-[92vw])
+ * - Mobile (< md): bottom sheet (inset-x-0 bottom-0 max-h-[85dvh] rounded-t-2xl)
  * - 3-part flex layout: shrink-0 header, flex-1 min-h-0 touch-scrollable body, shrink-0 sticky footer
- * - Locks body scroll only while open on mobile, always restoring on close/unmount.
+ * - Locks body scroll only while open, restoring cleanly on close/unmount.
  */
 export const GlassModal: React.FC<GlassModalProps> = ({
   open,
@@ -42,12 +43,8 @@ export const GlassModal: React.FC<GlassModalProps> = ({
 
   useEffect(() => {
     if (!open || typeof document === 'undefined') return;
-    const isMobile = window.innerWidth < 768;
-    if (!isMobile) return;
-
     const prevBodyOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-
     return () => {
       document.body.style.overflow = prevBodyOverflow;
     };
@@ -66,7 +63,7 @@ export const GlassModal: React.FC<GlassModalProps> = ({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.16 }}
             onClick={onClose}
-            className="fixed inset-0 z-40 bg-black/45 backdrop-blur-sm pointer-events-auto"
+            className="fixed inset-0 z-[9990] bg-black/45 backdrop-blur-sm pointer-events-auto"
             aria-hidden="true"
           />
 
@@ -75,27 +72,27 @@ export const GlassModal: React.FC<GlassModalProps> = ({
             initial={
               prefersReducedMotion
                 ? { opacity: 0 }
-                : { opacity: 0, y: 24, scale: 0.98 }
+                : { opacity: 0, y: 20 }
             }
-            animate={{ opacity: 1, y: 0, scale: 1 }}
+            animate={{ opacity: 1, y: 0 }}
             exit={
               prefersReducedMotion
                 ? { opacity: 0 }
-                : { opacity: 0, y: 24, scale: 0.98 }
+                : { opacity: 0, y: 20 }
             }
             transition={
               prefersReducedMotion
                 ? { duration: 0.14 }
-                : { type: 'spring', stiffness: 400, damping: 30 }
+                : { type: 'spring', stiffness: 420, damping: 34 }
             }
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
             aria-label={title}
-            className="appearance-frosted-panel fixed inset-x-0 bottom-0 md:inset-x-auto md:bottom-auto md:top-20 md:right-4 z-50 w-full md:w-[376px] md:max-w-[calc(100vw-2rem)] max-h-[85dvh] md:max-h-[calc(100dvh-6rem)] rounded-t-2xl md:rounded-3xl flex flex-col overflow-hidden pointer-events-auto"
+            className="appearance-frosted-panel fixed inset-x-0 bottom-0 max-h-[85dvh] rounded-t-2xl border-t md:inset-x-auto md:top-0 md:right-0 md:bottom-0 md:h-[100dvh] md:max-h-[100dvh] md:w-[380px] md:max-w-[92vw] md:rounded-none md:border-t-0 md:border-l z-[9999] flex flex-col overflow-hidden shadow-2xl pointer-events-auto"
           >
             {/* 1. Fixed Header */}
-            <div className="shrink-0 px-4 sm:px-5 pt-3.5 pb-3 border-b border-white/12">
+            <div className="shrink-0 px-5 py-4 border-b border-white/12">
               <div className="mx-auto mb-2.5 h-1.5 w-11 rounded-full bg-white/30 md:hidden" />
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -126,7 +123,7 @@ export const GlassModal: React.FC<GlassModalProps> = ({
 
             {/* 2. Scrollable Body */}
             <div
-              className={`flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 py-4 ${
+              className={`flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 py-4 space-y-5 ${
                 footer ? '' : 'pb-[max(1.25rem,env(safe-area-inset-bottom))]'
               }`}
               style={{ WebkitOverflowScrolling: 'touch' }}
@@ -136,7 +133,7 @@ export const GlassModal: React.FC<GlassModalProps> = ({
 
             {/* 3. Sticky Footer */}
             {footer && (
-              <div className="appearance-frosted-footer shrink-0 px-4 sm:px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-white/12">
+              <div className="appearance-frosted-footer shrink-0 px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-white/12">
                 {footer}
               </div>
             )}

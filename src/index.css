@@ -1082,41 +1082,41 @@ select.liquid-glass-inner option {
    ============================================================================ */
 
 .appearance-frosted-panel {
-  background: color-mix(in srgb, var(--bg-base, #0b0d10) 82%, rgba(15, 23, 42, 0.94));
+  background: rgba(15, 23, 42, 0.92);
   -webkit-backdrop-filter: blur(20px) saturate(160%) !important;
   backdrop-filter: blur(20px) saturate(160%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.16);
   box-shadow:
-    inset 1px 1px 0 rgba(255, 255, 255, 0.16),
-    0 24px 60px -12px rgba(0, 0, 0, 0.65);
+    inset 1px 0 0 rgba(255, 255, 255, 0.14),
+    0 24px 60px -12px rgba(0, 0, 0, 0.7);
 }
 
 [data-mode="light"] .appearance-frosted-panel {
-  background: color-mix(in srgb, var(--bg-base, #eef2f7) 82%, rgba(255, 255, 255, 0.95));
-  border: 1px solid rgba(15, 23, 42, 0.14);
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(15, 23, 42, 0.14);
   box-shadow:
-    inset 1px 1px 0 rgba(255, 255, 255, 0.95),
+    inset 1px 0 0 rgba(255, 255, 255, 0.95),
     0 24px 54px -14px rgba(15, 23, 42, 0.24);
 }
 
 .appearance-frosted-footer {
-  background: color-mix(in srgb, var(--bg-base, #0b0d10) 88%, rgba(15, 23, 42, 0.96));
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-  backdrop-filter: blur(18px) saturate(160%);
+  background: rgba(15, 23, 42, 0.96);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
 }
 
 [data-mode="light"] .appearance-frosted-footer {
-  background: color-mix(in srgb, var(--bg-base, #eef2f7) 88%, rgba(255, 255, 255, 0.96));
+  background: rgba(255, 255, 255, 0.96);
 }
 
 .appearance-frosted-subpanel {
-  background: rgba(15, 23, 42, 0.92);
+  background: rgba(15, 23, 42, 0.96);
   border: 1px solid rgba(255, 255, 255, 0.16);
   box-shadow: 0 14px 32px -10px rgba(0, 0, 0, 0.55);
 }
 
 [data-mode="light"] .appearance-frosted-subpanel {
-  background: rgba(255, 255, 255, 0.96);
+  background: rgba(255, 255, 255, 0.98);
   border: 1px solid rgba(15, 23, 42, 0.14);
   box-shadow: 0 14px 32px -10px rgba(15, 23, 42, 0.16);
 }
